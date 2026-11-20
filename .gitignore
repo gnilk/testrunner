@@ -17,3 +17,6 @@ trunwindows/*/x64
 
 # macOS Finder metadata
 .DS_Store
+
+# goatedit editor session state
+.goatedit/
