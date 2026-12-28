@@ -167,3 +167,14 @@ real: #1, #2, #3.
   entangled with the `depends` tests, not a mechanical cleanup. Windows no-exceptions
   `TerminateThread(GetCurrentThread(),0)` unwinding gap (`responseproxy.cpp`, non-default build) also
   still open.
+
+### IPC - results lost in fork mode (audit 2026-12-22, finding 1)
+
+- ✅ RESOLVED (`fix/ipc-per-child-channel`, 2026-12-28) — A result message larger than the pipe buffer
+  (~16KB macOS, ~64KB Linux) was dropped and the run still exited 0. In addition, concurrent large
+  messages got mixed up on the shared FIFO (listed here as "probably not an issue in practice"; it was:
+  8 children with 5KB each was enough), which could hang the parent and leave orphaned children.
+  Every child now has its own FIFO/pipe, read by one poll loop (`WaitForData`), and messages are decoded
+  once complete (`IPCFrameBuffer`). A child which exits normally without a summary makes the module
+  incomplete (`[no results]`, exit code 1). Covered by the `forkresults` module.
+  The Windows transport got the same change.

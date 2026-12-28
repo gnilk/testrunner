@@ -19,6 +19,8 @@
 #include "IPCPipeWin.h"
 #include "logger.h"
 
+#include <atomic>
+
 using namespace gnilk;
 
 static const std::string pipeBaseName = "\\\\.\\pipe\\testrunner";
@@ -101,9 +103,10 @@ bool IPCPipeWin::Open() {
     }
 
     // Name it with our pid so multiple trun instances can run in parallel, mirroring
-    // IPCFifoUnix's naming.
+    // IPCFifoUnix's naming (one pipe per module subprocess, hence the running number).
+    static std::atomic<uint32_t> nextPipeId = 0;
     auto pid = GetCurrentProcessId();
-    pipeName = pipeBaseName + "_" + std::to_string(pid);
+    pipeName = pipeBaseName + "_" + std::to_string(pid) + "_" + std::to_string(nextPipeId++);
     isOwner = true;
 
     if (!CreatePipeInstance()) {
@@ -188,6 +191,16 @@ bool IPCPipeWin::Available() {
         return false;
     }
     return (bytesAvail > 0);
+}
+
+void IPCPipeWin::WaitForData(const std::vector<IPCBase::Ref> &channels, int timeoutMs) {
+    // Named pipes can't be polled as a group, so check each and sleep if they are all empty
+    for (const auto &channel : channels) {
+        if (channel->Available()) {
+            return;
+        }
+    }
+    Sleep(static_cast<DWORD>(timeoutMs));
 }
 
 int32_t IPCPipeWin::Write(const void *data, size_t szBytes) {

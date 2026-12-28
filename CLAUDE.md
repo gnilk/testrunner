@@ -128,7 +128,7 @@ user-side knob for the V1 assert macro — we no longer define it in any target.
 
 ### IPC between processes
 
-When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
+When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. Each child has its own FIFO; the parent polls all of them in one loop and decodes a message once it is complete (`IPCFrameBuffer`). A child that exits normally without delivering its summary is reported as incomplete (`[no results]`, exit code 1). The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
 
 ### ResponseProxy and ITesting
 
@@ -198,8 +198,11 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 116 tests and fail 13 (fork == sequential; the 13 are intentional self-fails).
+It will execute 124 tests and fail 13 (fork == sequential; the 13 are intentional self-fails).
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
 reporting-hardening branch `fix/reporting-hardening` added 6 regression tests —
 `jsonreport_escapestring`, `report_longline`, `report_popindent`, `config_emptyfilter`,
-`module_procoutput` — none of which change the intentional-fail count.)
+`module_procoutput` — none of which change the intentional-fail count. The per-child IPC channel
+branch `fix/ipc-per-child-channel` added 8: the `forkresults` module, which runs a nested `trun` on
+`fixtures/libtrun_fixture_forkresults`, plus `ipcframe_partial`, `ipcfifo_separate` and
+`ipcfifo_noowner`.)

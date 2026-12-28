@@ -16,6 +16,8 @@ list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCDecoder.h)
 list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCEncoderBase.h)
 list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCEncoder.cpp)
 list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCEncoder.h)
+list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCFrameBuffer.cpp)
+list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCFrameBuffer.h)
 list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCSerializer.cpp)
 list(APPEND ipcsrcfiles ${CMAKE_SOURCE_DIR}/src/shared/ipc/IPCSerializer.h)
 

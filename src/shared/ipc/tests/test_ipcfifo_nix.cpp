@@ -8,12 +8,15 @@
 #include <cstdio>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <filesystem>
 
 extern "C" {
 DLL_EXPORT int test_ipcfifo(ITesting *t);
 DLL_EXPORT int test_ipcfifo_removestale(ITesting *t);
 DLL_EXPORT int test_ipcfifo_keepstdin(ITesting *t);
+DLL_EXPORT int test_ipcfifo_separate(ITesting *t);
+DLL_EXPORT int test_ipcfifo_noowner(ITesting *t);
 }
 
 DLL_EXPORT int test_ipcfifo(ITesting *t) {
@@ -21,11 +24,18 @@ DLL_EXPORT int test_ipcfifo(ITesting *t) {
 }
 
 // Open() is supposed to remove a leftover fifo file from a previously crashed
-// run before creating its own. The fifo path is '/tmp/testrunner_<pid>' (see
-// IPCFifoUnix.cpp). Plant a stale regular file at that exact path and confirm
+// run before creating its own. The fifo path is '/tmp/testrunner_<pid>_<n>' (see
+// IPCFifoUnix.cpp) where n increases with every Open(). Plant a stale regular file at that exact path and confirm
 // Open() still succeeds (mkfifo would fail with EEXIST if it wasn't removed).
 DLL_EXPORT int test_ipcfifo_removestale(ITesting *t) {
-    std::string staleName = "/tmp/testrunner_" + std::to_string(getpid());
+    // Learn the current number, the next Open() uses the one after it
+    gnilk::IPCFifoUnix previous;
+    TR_ASSERT(t, previous.Open());
+    const std::string prefix = "/tmp/testrunner_" + std::to_string(getpid()) + "_";
+    const std::string previousName = previous.EndpointName();
+    previous.Close();
+    TR_ASSERT(t, previousName.rfind(prefix, 0) == 0);
+    std::string staleName = prefix + std::to_string(std::stoi(previousName.substr(prefix.size())) + 1);
 
     // Start clean, then plant a stale file at the exact path Open() will use.
     std::filesystem::remove(staleName);
@@ -37,12 +47,14 @@ DLL_EXPORT int test_ipcfifo_removestale(ITesting *t) {
 
     gnilk::IPCFifoUnix ipc;
     bool opened = ipc.Open();
+    const std::string openedName = ipc.EndpointName();
     ipc.Close();
 
     // Clean up regardless of outcome so a failed run doesn't poison the next.
     std::filesystem::remove(staleName);
 
     TR_ASSERT(t, opened);
+    TR_ASSERT(t, openedName == staleName);
     return kTR_Pass;
 }
 
@@ -71,5 +83,43 @@ DLL_EXPORT int test_ipcfifo_keepstdin(ITesting *t) {
 
     TR_ASSERT(t, opened);
     TR_ASSERT(t, stdinStillOpen);
+    return kTR_Pass;
+}
+
+// Every module subprocess has its own fifo: what is written to one must not show up in another
+DLL_EXPORT int test_ipcfifo_separate(ITesting *t) {
+    gnilk::IPCFifoUnix first;
+    gnilk::IPCFifoUnix second;
+    TR_ASSERT(t, first.Open());
+    TR_ASSERT(t, second.Open());
+    TR_ASSERT(t, first.EndpointName() != second.EndpointName());
+
+    gnilk::IPCFifoUnix sender;
+    TR_ASSERT(t, sender.ConnectTo(second.EndpointName()));
+    TR_ASSERT(t, sender.Write("hello", 5) == 5);
+    sender.Close();
+
+    TR_ASSERT(t, !first.Available());
+    char buffer[16] = {};
+    TR_ASSERT(t, second.Read(buffer, sizeof(buffer)) == 5);
+    TR_ASSERT(t, std::string(buffer) == "hello");
+
+    first.Close();
+    second.Close();
+    return kTR_Pass;
+}
+
+// Without an owner the sender must fail right away. It used to connect (being its own reader) and
+// then block forever once the pipe was full, leaving an orphaned subprocess behind.
+DLL_EXPORT int test_ipcfifo_noowner(ITesting *t) {
+    const std::string name = "/tmp/testrunner_noowner_" + std::to_string(getpid());
+    TR_ASSERT(t, mkfifo(name.c_str(), 0600) == 0);
+
+    gnilk::IPCFifoUnix sender;
+    const bool isConnected = sender.ConnectTo(name);
+    sender.Close();
+    std::filesystem::remove(name);
+
+    TR_ASSERT(t, !isConnected);
     return kTR_Pass;
 }

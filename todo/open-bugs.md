@@ -20,17 +20,6 @@ dedicated doc if a cluster grows around any of them.
   (keep + implement, not delete): **auto-derive the project root** from available input, with a
   `--project-dir` override. Tracked there, out of this catch-all.
 
-### IPC (latent, low priority)
-
-- **Concurrent large IPC frames > PIPE_BUF can interleave on the shared FIFO.** All children share
-  one FIFO and run `maxConcurrency` at once; a child flushes its whole `IPCResultSummary` as one
-  `write()`, only atomic up to `PIPE_BUF` (4096 Linux / 512 macOS), so two large concurrent frames
-  can interleave into a spliced stream. **Probably not an issue in practice — result messages are
-  small** — recorded for very large forked suites. The single-writer robustness that used to compound
-  this is fixed (the decoder reads the whole frame before parsing; `IPCFifoUnix::Write` loops on
-  partial writes). A true fix for the *concurrent* case would need per-child FIFOs or a
-  length-delimited multiplex.
-
 ### Semantics / platform (deferred)
 
 - **Test-case dependency results are computed but never `AddResult`'d** (`ExecuteDependencies`). Left

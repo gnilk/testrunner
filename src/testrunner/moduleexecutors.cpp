@@ -26,19 +26,19 @@
 #include <vector>
 #include <algorithm>
 #include <chrono>
-#include <set>
 #include "std_backport.h"
 
 #include "subprocess.h"
 #include "IPCMessages.h"
 #include "ipc/IPCDecoder.h"
+#include "ipc/IPCFrameBuffer.h"
 #ifdef WIN32
     #include "win32/IPCPipeWin.h"
 #else
     #include "unix/IPCFifoUnix.h"
 #endif
 
-// std::this_thread::sleep_for() + hardware_concurrency() in the fork wait-loop need <thread>.
+// hardware_concurrency() needs <thread>.
 #include <thread>
 
 using namespace trun;
@@ -113,65 +113,44 @@ bool TestModuleExecutorSequential::Execute(const IDynLibrary::Ref &library, cons
 //   !Transmission solution (i.e. pipe/fifo/shm/other?)
 //      ! FIFO; has name
 //   - Serialization, do we need it? => YES
-//   - one pipe per fork or multiplex (how to pass the FD?)
+//   ! one pipe per fork or multiplex (how to pass the FD?) => one per fork, passed by name
 // ! Make Forking the main module-parallel technique
 // ! in Config, remove the various booleans and create enums for module/test execution selection
 
 
-
-
 // The only OS seam in this file: everything below routes through the portable
 // IPCBase interface, so the concrete transport (FIFO vs named pipe) is chosen here.
-static gnilk::IPCBase::Ref CreateModuleIPCServer() {
 #ifdef WIN32
-    return std::make_shared<gnilk::IPCPipeWin>();
+using ModuleIPCTransport = gnilk::IPCPipeWin;
 #else
-    return std::make_shared<gnilk::IPCFifoUnix>();
+using ModuleIPCTransport = gnilk::IPCFifoUnix;
 #endif
+
+namespace {
+    // A live module subprocess and the channel it reports its results on. The channel is private
+    // to the subprocess: concurrent writers on a shared one get their messages mixed up.
+    struct RunningModule {
+        std::unique_ptr<SubProcess> proc;
+        gnilk::IPCBase::Ref channel;
+        gnilk::IPCFrameBuffer received;
+        bool hasReported = false;   // the result summary has arrived
+        // Make the kill/log/record happen exactly once and mark the output as dropped.
+        bool timedOut = false;
+        bool aborted = false;
+    };
 }
+
+static void WaitForResults(const std::vector<RunningModule> &inflight);
+static bool ReceiveResults(RunningModule &running);
+static void FinishModule(RunningModule &running);
 
 bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std::map<std::string, TestModule::Ref> &testModules) {
     pLogger = gnilk::Logger::GetLogger("TestModExeFork");
     pLogger->Debug("Forking module tests");
 
-    auto ipcServer = CreateModuleIPCServer();
-    if (!ipcServer->Open()) {
-        pLogger->Error("Unable to create IPC server!");
-        return false;
-    }
-
-    // Set when a drained child result asks to stop the whole run (Abort / kTR_FailAll),
-    // mirroring the sequential module executor which breaks its loop on kAbortAll. The
-    // module(s) that produced the abort are remembered so the reporting child - which has
-    // already finished and is on its way out - is not treated as one we killed.
+    // Set when a child result asks to stop the whole run (Abort / kTR_FailAll),
+    // mirroring the sequential module executor which breaks its loop on kAbortAll.
     bool abortAll = false;
-    std::set<std::string> abortingModules;
-
-    // Drain whatever results the children have written so far. Called repeatedly
-    // during the run (not only at the end): with a bounded window the run is
-    // long-lived, and unread results could back up the FIFO and stall a writer.
-    auto drainResults = [&ipcServer, &abortAll, &abortingModules]() {
-        while (ipcServer->Available()) {
-            IPCResultSummary summary;
-            gnilk::IPCBinaryDecoder decoder(*ipcServer, summary);
-            if (!decoder.Process()) {
-                continue;
-            }
-            for (auto &ipcTestResult : summary.testResults) {
-                // We need to create a fake test-func here..
-                auto tfuncWrapper = TestRunner::CreateTestFunc(ipcTestResult->symbolName);
-                tfuncWrapper->SetResultFromSubProcess(ipcTestResult->testResult);
-                ResultSummary::Instance().AddResult(tfuncWrapper);
-                // A child signalling "stop the whole run" (Abort / kTR_FailAll) aborts
-                // the run - honour it the same way the sequential executor does. Record
-                // the reporting module so its own child is spared the kill below.
-                if (ipcTestResult->testResult->CheckIfContinue() == TestResult::kRunResultAction::kAbortAll) {
-                    abortAll = true;
-                    abortingModules.insert(tfuncWrapper->ModuleName());
-                }
-            }
-        }
-    };
 
     // Deterministic list of modules to run (std::map iterates name-sorted).
     std::vector<TestModule::Ref> pending;
@@ -196,14 +175,8 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
     }
     const long timeoutSec = Config::Instance().moduleExecTimeoutSec;
 
-    // Only live processes; reaped ones are erased. 'timedOut'/'aborted' make the
-    // kill/log/record happen exactly once per process and mark its output as dropped.
-    struct Running {
-        std::unique_ptr<SubProcess> proc;
-        bool timedOut = false;
-        bool aborted = false;
-    };
-    std::vector<Running> inflight;
+    // Only live processes; reaped ones are erased.
+    std::vector<RunningModule> inflight;
     size_t nextIdx = 0;
     size_t started = 0;
 
@@ -215,11 +188,26 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
         // simply do not run, exactly as sequential stops iterating on kAbortAll.
         while (!abortAll && (inflight.size() < maxConcurrency) && (nextIdx < pending.size())) {
             auto &module = pending[nextIdx++];
-            auto process = std::make_unique<SubProcess>();
             started++;
             printf("Starting module tests '%s' (%zu / %zu)\n", module->name.c_str(), started, pending.size());
-            process->Start(library, module, ipcServer->EndpointName());
-            inflight.push_back({std::move(process), false});
+
+            RunningModule running;
+            running.channel = std::make_shared<ModuleIPCTransport>();
+            if (!running.channel->Open()) {
+                pLogger->Error("Unable to create IPC channel for '%s'", module->name.c_str());
+                ResultSummary::Instance().AddIncompleteModule(module->name, "no IPC channel");
+                continue;
+            }
+            running.proc = std::make_unique<SubProcess>();
+            running.proc->Start(library, module, running.channel->EndpointName());
+            inflight.push_back(std::move(running));
+        }
+
+        // Keep reading while the children run: a child with more results than fit in the
+        // pipe is blocked until we make room.
+        WaitForResults(inflight);
+        for (auto &running : inflight) {
+            abortAll |= ReceiveResults(running);
         }
 
         // Poll the window: reap finished, time out runaways (once each).
@@ -237,12 +225,10 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
             }
 
             // A sibling asked to stop the whole run: kill any still-running module once
-            // (same kill/record path as the timeout). The child that produced the abort
-            // is excluded - it has already finished and is reaped normally with its
-            // output so its own result is not mislabelled as an aborted-away module.
-            if (abortAll && !it->timedOut && !it->aborted &&
-                (p->State() != SubProcessState::kFinished) &&
-                (abortingModules.find(p->Name()) == abortingModules.end())) {
+            // (same kill/record path as the timeout). A child which has reported - like the
+            // one asking for the abort - is done and on its way out, so it is left alone.
+            if (abortAll && !it->timedOut && !it->aborted && !it->hasReported &&
+                (p->State() != SubProcessState::kFinished)) {
                 pLogger->Warning("Run aborted, killing in-flight module '%s'", p->Name().c_str());
                 p->Kill();
                 it->aborted = true;
@@ -254,28 +240,76 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
                 continue;
             }
 
-            // Finished: join the worker (publishes its writes) then handle once.
+            // Finished: join the worker (publishes its writes), pick up what it wrote since
+            // the last read and handle once.
             p->Wait();
-            if (it->timedOut || it->aborted) {
-                // Already logged + recorded; drop the partial output.
-            } else if (p->GetExitStatus() == ProcessExitStatus::kNormal) {
-                for (auto &s : p->Strings()) {
-                    printf("%s", s.c_str());
-                }
-            } else {
-                pLogger->Error("Process for '%s' crashed (abnormal exit)", p->Name().c_str());
-                ResultSummary::Instance().AddIncompleteModule(p->Name(), "crashed");
-            }
+            abortAll |= ReceiveResults(*it);
+            FinishModule(*it);
             it = inflight.erase(it);
         }
-
-        drainResults();
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
-    // Final drain for results written between the last poll and the last reap.
-    drainResults();
-    ipcServer->Close();
-
     return true;
+}
+
+// Returns as soon as any child has written something. The timeout is short since process exit and
+// module timeouts are checked in between.
+static void WaitForResults(const std::vector<RunningModule> &inflight) {
+    static constexpr int POLL_INTERVAL_MS = 5;
+
+    std::vector<gnilk::IPCBase::Ref> channels;
+    for (const auto &running : inflight) {
+        channels.push_back(running.channel);
+    }
+    ModuleIPCTransport::WaitForData(channels, POLL_INTERVAL_MS);
+}
+
+// Reads what the child has written so far, without waiting for more, and records the results once
+// the summary is complete. Returns true if a result asks to stop the whole run.
+static bool ReceiveResults(RunningModule &running) {
+    bool isAbortRequested = false;
+
+    running.received.FillFrom(*running.channel);
+    while (running.received.HasFrame()) {
+        IPCResultSummary summary;
+        gnilk::IPCBinaryDecoder decoder(running.received, summary);
+        if (!decoder.Process()) {
+            continue;
+        }
+        running.hasReported = true;
+        for (auto &ipcTestResult : summary.testResults) {
+            // We need to create a fake test-func here..
+            auto tfuncWrapper = TestRunner::CreateTestFunc(ipcTestResult->symbolName);
+            tfuncWrapper->SetResultFromSubProcess(ipcTestResult->testResult);
+            ResultSummary::Instance().AddResult(tfuncWrapper);
+            if (ipcTestResult->testResult->CheckIfContinue() == TestResult::kRunResultAction::kAbortAll) {
+                isAbortRequested = true;
+            }
+        }
+    }
+    return isAbortRequested;
+}
+
+// Prints the output of a finished child and records it as incomplete if its results are missing
+static void FinishModule(RunningModule &running) {
+    auto pLogger = gnilk::Logger::GetLogger("TestModExeFork");
+    auto &proc = running.proc;
+
+    running.channel->Close();
+    if (running.timedOut || running.aborted) {
+        // Already logged + recorded; drop the partial output.
+        return;
+    }
+    if (proc->GetExitStatus() != ProcessExitStatus::kNormal) {
+        pLogger->Error("Process for '%s' crashed (abnormal exit)", proc->Name().c_str());
+        ResultSummary::Instance().AddIncompleteModule(proc->Name(), "crashed");
+        return;
+    }
+    for (auto &s : proc->Strings()) {
+        printf("%s", s.c_str());
+    }
+    if (!running.hasReported) {
+        pLogger->Error("Process for '%s' exited without reporting any results", proc->Name().c_str());
+        ResultSummary::Instance().AddIncompleteModule(proc->Name(), "no results");
+    }
 }

@@ -375,8 +375,15 @@ static void PrintSummaryIfNeeded() {
         return;
     }
 
+    // A subprocess always reports back, also when the case filter left nothing to run - the parent
+    // treats silence as lost results. Not finding the library is such a loss, so stay silent then.
+    if (Config::Instance().isSubProcess && isLibraryFound && (ResultSummary::Instance().testsExecuted == 0)) {
+        ResultSummary::Instance().PrintSummary();
+    }
+
     // This should probably go away - as we want full reporting in headless mode...
-    if (ResultSummary::Instance().testsExecuted > 0) {
+    // Modules which never reported must show up even if they were the only ones.
+    if ((ResultSummary::Instance().testsExecuted > 0) || !ResultSummary::Instance().incompleteModules.empty()) {
         ResultSummary::Instance().PrintSummary();
     } else {
         // This should be made available in the report - in case we are running headless we want this in the JSON

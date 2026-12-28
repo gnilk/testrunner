@@ -15,6 +15,7 @@
 #include "IPCMessages.h"
 #include "ipc/IPCEncoder.h"
 #include "ipc/IPCDecoder.h"
+#include "ipc/IPCFrameBuffer.h"
 #include "ipc/IPCMessage.h"
 #include "ext_testinterface/testinterface.h"
 
@@ -31,6 +32,7 @@ DLL_EXPORT int test_ipcframe_chunked_read(ITesting *t);
 DLL_EXPORT int test_ipcframe_skip_unknown(ITesting *t);
 DLL_EXPORT int test_ipcframe_largestring(ITesting *t);
 DLL_EXPORT int test_ipcframe_truncated(ITesting *t);
+DLL_EXPORT int test_ipcframe_partial(ITesting *t);
 }
 
 // Counts Write() calls against the sink - used to prove the whole message goes
@@ -266,5 +268,37 @@ DLL_EXPORT int test_ipcframe_truncated(ITesting *t) {
     trun::IPCResultSummary in;
     gnilk::IPCBinaryDecoder decoder(reader, in);
     TR_ASSERT(t, decoder.Process() == false);     // overrun -> frame rejected
+    return kTR_Pass;
+}
+
+// 7. A message arriving in pieces (larger than the pipe buffer) is held until it is complete, and
+//    bytes of the following message stay in the buffer.
+DLL_EXPORT int test_ipcframe_partial(ITesting *t) {
+    const auto message = MarshalSummaryWithResult();
+    std::vector<uint8_t> stream(message);
+    stream.insert(stream.end(), message.begin(), message.end());
+
+    gnilk::IPCFrameBuffer frameBuffer;
+    size_t nDecoded = 0;
+    for (size_t i = 0; i < stream.size(); i++) {
+        // One byte at a time; between the bytes the source has nothing to read
+        const std::vector<uint8_t> piece(1, stream[i]);
+        ChunkedReader source(piece, 1);
+        TR_ASSERT(t, frameBuffer.FillFrom(source));
+
+        const bool isMessageComplete = ((i + 1) % message.size()) == 0;
+        TR_ASSERT(t, frameBuffer.HasFrame() == isMessageComplete);
+        if (!isMessageComplete) {
+            continue;
+        }
+        trun::IPCResultSummary in;
+        gnilk::IPCBinaryDecoder decoder(frameBuffer, in);
+        TR_ASSERT(t, decoder.Process());
+        TR_ASSERT(t, in.testResults.size() == 1);
+        TR_ASSERT(t, in.testResults[0]->symbolName == "my_test_case");
+        nDecoded++;
+    }
+    TR_ASSERT(t, nDecoded == 2);
+    TR_ASSERT(t, !frameBuffer.Available());
     return kTR_Pass;
 }

@@ -78,6 +78,7 @@ list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testv1/test_v1module.cpp)
 # Platform specific sources
 if (UNIX)
     list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_module_nix.cpp)
+    list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_forkresults_nix.cpp)
     list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_dirscanner_nix.cpp)
     list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/shared/ipc/tests/test_ipcfifo_nix.cpp)
 endif()
@@ -156,6 +157,22 @@ if(UNIX)
 endif()
 
 target_link_libraries(trun_utests PUBLIC ${platformlibs} ${extlibs} cpptrace::cpptrace)
+
+# Fixture executed by a nested trun process from test_forkresults_nix.cpp. Kept out of lib/ so that
+# a directory scan of lib/ doesn't pick up its (intentionally failing) tests.
+if(UNIX)
+    add_library(trun_fixture_forkresults SHARED ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/fixture_forkresults.cpp)
+    target_link_libraries(trun_fixture_forkresults PRIVATE trun_common_options)
+    target_include_directories(trun_fixture_forkresults PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/ext_testinterface)
+    # The per-config variants as well; the top level CMakeLists.txt sets those and they take precedence
+    set_target_properties(trun_fixture_forkresults PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fixtures
+            LIBRARY_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/fixtures
+            LIBRARY_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/fixtures
+            LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/fixtures
+            LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL ${CMAKE_BINARY_DIR}/fixtures)
+    add_dependencies(trun_utests trun_fixture_forkresults)
+endif()
 
 add_library(trv1_utest SHARED ${CMAKE_SOURCE_DIR}/src/testv1/test_v1module.cpp)
 target_link_libraries(trv1_utest PUBLIC trun_common_options ${platformlibs})

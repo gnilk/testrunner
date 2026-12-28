@@ -32,6 +32,7 @@
 #include <Windows.h>
 
 #include <string>
+#include <vector>
 
 #include "ipc/IPCBase.h"
 
@@ -45,6 +46,9 @@ namespace gnilk {
         bool ConnectTo(const std::string name) override;
         void Close() override;
         bool Available() override;
+
+        // Returns when at least one of the channels has data, or the timeout has expired
+        static void WaitForData(const std::vector<IPCBase::Ref> &channels, int timeoutMs);
 
         const std::string &EndpointName() const override {
             return pipeName;
