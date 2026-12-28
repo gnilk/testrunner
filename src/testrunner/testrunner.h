@@ -46,6 +46,7 @@ namespace trun {
 
         bool ExecuteMain();
         bool ExecuteMainExit();
+        void ReportGlobalResult(const TestFunc::Ref &globalFunc);
         bool ExecuteModuleTests();
         TestModule::Ref GetOrAddModule(const std::string &module);
         TestModule::Ref ModuleFromName(const std::string &moduleName);

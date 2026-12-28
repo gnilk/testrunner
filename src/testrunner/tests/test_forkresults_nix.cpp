@@ -14,9 +14,19 @@ DLL_EXPORT int test_forkresults_manycases(ITesting *t);
 DLL_EXPORT int test_forkresults_concurrent(ITesting *t);
 DLL_EXPORT int test_forkresults_missing(ITesting *t);
 DLL_EXPORT int test_forkresults_nomatch(ITesting *t);
+DLL_EXPORT int test_forkresults_samecase(ITesting *t);
+DLL_EXPORT int test_forkresults_globalmain(ITesting *t);
+DLL_EXPORT int test_forkresults_globalexit(ITesting *t);
+DLL_EXPORT int test_forkresults_childmain(ITesting *t);
+DLL_EXPORT int test_forkresults_dependency(ITesting *t);
+DLL_EXPORT int test_forkresults_libraryname(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
+static std::string RunDedupFixtures(const std::string &failAt, const std::string &options, const std::string &libraries);
+static std::string RunTrun(const std::string &environment, const std::string &arguments);
+static std::string FixturePath(const std::string &name);
+static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
 static bool Contains(const std::string &output, const std::string &text);
 
 // Without the fixture every test below would be meaningless, so check that first
@@ -61,6 +71,50 @@ DLL_EXPORT int test_forkresults_nomatch(ITesting *t) {
     return kTR_Pass;
 }
 
+//
+// Two libraries with the same symbols; main, exit and 3 cases each. All must be counted per library.
+//
+DLL_EXPORT int test_forkresults_samecase(ITesting *t) {
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("nowhere", "", "12"), 10, 0));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("case", "", "12"), 10, 1));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("case", "", "21"), 10, 1));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("case", "--sequential", "12"), 10, 1));
+    return kTR_Pass;
+}
+
+// When test_main fails nothing else is executed for that library
+DLL_EXPORT int test_forkresults_globalmain(ITesting *t) {
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("main", "", "12"), 6, 1));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("main", "--sequential", "12"), 6, 1));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_globalexit(ITesting *t) {
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("exit", "", "12"), 10, 1));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("exit", "--sequential", "12"), 10, 1));
+    return kTR_Pass;
+}
+
+// test_main fails in the subprocesses only, so no case is executed: main (once, failed) and exit
+DLL_EXPORT int test_forkresults_childmain(ITesting *t) {
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("childmain", "", "2"), 2, 1));
+    return kTR_Pass;
+}
+
+// A dependency is executed by several subprocesses; counted once and a failure in any of them counts
+DLL_EXPORT int test_forkresults_dependency(ITesting *t) {
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("nowhere", "", "2"), 5, 0));
+    TR_ASSERT(t, HasCounts(RunDedupFixtures("dependency", "", "2"), 5, 1));
+    return kTR_Pass;
+}
+
+// Results from a subprocess know which library they belong to
+DLL_EXPORT int test_forkresults_libraryname(ITesting *t) {
+    auto output = RunDedupFixtures("nowhere", "-G -m cfg -R jsonext", "1");
+    TR_ASSERT(t, Contains(output, "\"Library\" : \"" + FixturePath("dedup1") + "\""));
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -69,23 +123,45 @@ namespace {
     };
 }
 
+static std::string RunFixture(const std::string &options) {
+    return RunTrun("", options + " " + FixturePath("forkresults"));
+}
+
+// libraries; the ones to run in order, like "12"
+static std::string RunDedupFixtures(const std::string &failAt, const std::string &options, const std::string &libraries) {
+    std::string arguments = options;
+    for (auto library : libraries) {
+        arguments += " " + FixturePath(std::string("dedup") + library);
+    }
+    return RunTrun("FIXTURE_FAIL=" + failAt + " FIXTURE_MARKER=$dir/marker", arguments);
+}
+
 // Through the shell as Process does not expose the exit code. The module timeout is well below
 // the default one of the outer trun, so a hang here can't outlive the test.
-static std::string RunFixture(const std::string &options) {
-#ifdef APPLE
-    const std::string library = "fixtures/libtrun_fixture_forkresults.dylib";
-#else
-    const std::string library = "fixtures/libtrun_fixture_forkresults.so";
-#endif
+static std::string RunTrun(const std::string &environment, const std::string &arguments) {
     CollectOutput collector;
     trun::Process proc("sh");
     proc.SetCallback(&collector);
     proc.AddArgument(std::string("-c"));
-    proc.AddArgument(std::string("./trun --module-timeout 10 " + options + " " + library + " 2>/dev/null; echo EXIT=$?"));
+    proc.AddArgument("dir=$(mktemp -d); " + environment + " ./trun --module-timeout 10 " + arguments +
+                     " 2>/dev/null; echo EXIT=$?; rm -rf \"$dir\"");
     if (!proc.ExecuteAndWait()) {
         return {};
     }
     return collector.data;
+}
+
+static std::string FixturePath(const std::string &name) {
+#ifdef APPLE
+    return "fixtures/libtrun_fixture_" + name + ".dylib";
+#else
+    return "fixtures/libtrun_fixture_" + name + ".so";
+#endif
+}
+
+static bool HasCounts(const std::string &output, int nExecuted, int nFailed) {
+    return Contains(output, "Tests Executed: " + std::to_string(nExecuted) + "\n") &&
+           Contains(output, "Tests Failed..: " + std::to_string(nFailed) + "\n");
 }
 
 static bool Contains(const std::string &output, const std::string &text) {

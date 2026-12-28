@@ -158,20 +158,29 @@ endif()
 
 target_link_libraries(trun_utests PUBLIC ${platformlibs} ${extlibs} cpptrace::cpptrace)
 
-# Fixture executed by a nested trun process from test_forkresults_nix.cpp. Kept out of lib/ so that
-# a directory scan of lib/ doesn't pick up its (intentionally failing) tests.
-if(UNIX)
-    add_library(trun_fixture_forkresults SHARED ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/fixture_forkresults.cpp)
-    target_link_libraries(trun_fixture_forkresults PRIVATE trun_common_options)
-    target_include_directories(trun_fixture_forkresults PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/ext_testinterface)
+# Fixtures executed by a nested trun process from test_forkresults_nix.cpp. Kept out of lib/ so that
+# a directory scan of lib/ doesn't pick up their (intentionally failing) tests.
+function(trun_add_fixture name source)
+    add_library(${name} SHARED ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/${source})
+    target_link_libraries(${name} PRIVATE trun_common_options)
+    target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/ext_testinterface)
     # The per-config variants as well; the top level CMakeLists.txt sets those and they take precedence
-    set_target_properties(trun_fixture_forkresults PROPERTIES
+    set_target_properties(${name} PROPERTIES
             LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fixtures
             LIBRARY_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/fixtures
             LIBRARY_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/fixtures
             LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/fixtures
             LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL ${CMAKE_BINARY_DIR}/fixtures)
-    add_dependencies(trun_utests trun_fixture_forkresults)
+    add_dependencies(trun_utests ${name})
+endfunction()
+
+if(UNIX)
+    trun_add_fixture(trun_fixture_forkresults fixture_forkresults.cpp)
+    # Two libraries with the same symbols
+    trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
+    target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)
+    trun_add_fixture(trun_fixture_dedup2 fixture_dedup.cpp)
+    target_compile_definitions(trun_fixture_dedup2 PRIVATE FIXTURE_LIBRARY=2)
 endif()
 
 add_library(trv1_utest SHARED ${CMAKE_SOURCE_DIR}/src/testv1/test_v1module.cpp)

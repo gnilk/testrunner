@@ -141,7 +141,7 @@ namespace {
 }
 
 static void WaitForResults(const std::vector<RunningModule> &inflight);
-static bool ReceiveResults(RunningModule &running);
+static bool ReceiveResults(RunningModule &running, const IDynLibrary::Ref &library);
 static void FinishModule(RunningModule &running);
 
 bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std::map<std::string, TestModule::Ref> &testModules) {
@@ -207,7 +207,7 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
         // pipe is blocked until we make room.
         WaitForResults(inflight);
         for (auto &running : inflight) {
-            abortAll |= ReceiveResults(running);
+            abortAll |= ReceiveResults(running, library);
         }
 
         // Poll the window: reap finished, time out runaways (once each).
@@ -243,7 +243,7 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
             // Finished: join the worker (publishes its writes), pick up what it wrote since
             // the last read and handle once.
             p->Wait();
-            abortAll |= ReceiveResults(*it);
+            abortAll |= ReceiveResults(*it, library);
             FinishModule(*it);
             it = inflight.erase(it);
         }
@@ -266,7 +266,7 @@ static void WaitForResults(const std::vector<RunningModule> &inflight) {
 
 // Reads what the child has written so far, without waiting for more, and records the results once
 // the summary is complete. Returns true if a result asks to stop the whole run.
-static bool ReceiveResults(RunningModule &running) {
+static bool ReceiveResults(RunningModule &running, const IDynLibrary::Ref &library) {
     bool isAbortRequested = false;
 
     running.received.FillFrom(*running.channel);
@@ -280,9 +280,13 @@ static bool ReceiveResults(RunningModule &running) {
         for (auto &ipcTestResult : summary.testResults) {
             // We need to create a fake test-func here..
             auto tfuncWrapper = TestRunner::CreateTestFunc(ipcTestResult->symbolName);
+            tfuncWrapper->SetLibrary(library);
             tfuncWrapper->SetResultFromSubProcess(ipcTestResult->testResult);
             ResultSummary::Instance().AddResult(tfuncWrapper);
-            if (ipcTestResult->testResult->CheckIfContinue() == TestResult::kRunResultAction::kAbortAll) {
+            // The global exit comes last, there is nothing left to stop - and it must not take the
+            // modules running in the other subprocesses down.
+            if (!tfuncWrapper->IsGlobalExit() &&
+                (ipcTestResult->testResult->CheckIfContinue() == TestResult::kRunResultAction::kAbortAll)) {
                 isAbortRequested = true;
             }
         }

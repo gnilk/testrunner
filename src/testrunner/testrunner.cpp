@@ -154,12 +154,7 @@ bool TestRunner::ExecuteMain() {
     auto dummy = TestModule::Create("_dummy-main_");
     SetCurrentTestModule(dummy);
     TestResult::Ref result = globalMain->Execute(library, {}, {});
-    // In fork mode each child runs the globals for its own per-process setup,
-    // but only the parent should report them - otherwise test_main is counted
-    // once per forked module.
-    if (!Config::Instance().isSubProcess) {
-        ResultSummary::Instance().AddResult(globalMain);
-    }
+    ReportGlobalResult(globalMain);
     // Execute() returns nullptr when it couldn't run (non-idle state, unresolved symbol,
     // no current module) - guard like every other Execute() call site does.
     if ((result != nullptr) &&
@@ -194,11 +189,7 @@ bool TestRunner::ExecuteMainExit() {
     SetCurrentTestModule(dummy);
 
     TestResult::Ref result = globalExit->Execute(library, {}, {});
-    // Only the parent reports the global exit (see ExecuteMain) so it isn't
-    // counted once per forked module.
-    if (!Config::Instance().isSubProcess) {
-        ResultSummary::Instance().AddResult(globalExit);
-    }
+    ReportGlobalResult(globalExit);
 
     // Execute() may return nullptr (see ExecuteMain) - guard the deref.
     if ((result != nullptr) &&
@@ -212,6 +203,23 @@ bool TestRunner::ExecuteMainExit() {
     pLogger->Info("Done: test main exit\n\n");
     return bRes;
 
+}
+
+//
+// In fork mode each child runs the globals for its own per-process setup, the parent reports them.
+// A child only reports a global which failed: it may do so in the child alone, and a failing main means
+// none of the tests in that child were executed. The parent folds it into its own result for the same
+// function, so the globals are still counted once per library.
+//
+void TestRunner::ReportGlobalResult(const TestFunc::Ref &globalFunc) {
+    auto result = globalFunc->Result();
+    if (result == nullptr) {
+        return;     // could not be executed
+    }
+    if (Config::Instance().isSubProcess && (result->Result() == kTestResult_Pass)) {
+        return;
+    }
+    ResultSummary::Instance().AddResult(globalFunc);
 }
 
 //

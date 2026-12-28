@@ -5,7 +5,7 @@
 #include <vector>
 #include <mutex>
 #include <string>
-#include <unordered_set>
+#include <utility>
 #include "testfunc.h"
 #include "testresult.h"
 
@@ -44,9 +44,12 @@ namespace trun {
         void SendResultToParentProc();
 
     private:
+        // Identifies a test: the library it comes from and its symbol name
+        using TestKey = std::pair<const IDynLibrary *, std::string>;
+
         std::mutex lock;
         std::vector<TestResult::Ref> results;
         std::vector<TestFunc::Ref > testFunctions;
-        std::unordered_set<std::string> seenSymbols;    // de-dup key: test symbol name
+        std::map<TestKey, size_t> resultIndex;      // index in results/testFunctions, for de-dup
     };
 }

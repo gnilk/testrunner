@@ -178,3 +178,14 @@ real: #1, #2, #3.
   once complete (`IPCFrameBuffer`). A child which exits normally without a summary makes the module
   incomplete (`[no results]`, exit code 1). Covered by the `forkresults` module.
   The Windows transport got the same change.
+
+### Results - failures dropped by the de-duplication (audit 2026-12-22, finding 2)
+
+- ✅ RESOLVED (`fix/result-dedup-per-library`, 2026-12-29) — `AddResult` dropped every result whose symbol
+  name had been seen before in the run, so a failure in a second library with the same test name
+  (always the case for `test_main` / `test_exit`) was reported as 0 failed. Now identified by library +
+  symbol. Two related holes, not in the audit, closed as well:
+  - copies of a dependency's result which disagree: the first one won, now a failure does.
+  - `test_main` / `test_exit` failing only in a module subprocess was never reported. The child now
+    reports a failed global and the parent folds it into its own result (counted once per library).
+  `-R jsonext` also has the `Library` field in fork mode now.

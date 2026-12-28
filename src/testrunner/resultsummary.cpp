@@ -120,14 +120,19 @@ void ResultSummary::AddResult(const TestFunc::Ref tfunc) {
 
     std::lock_guard<std::mutex> guard(lock);
 
-    // De-duplicate by test symbol. Under forked execution a module that is pulled
-    // in as a dependency runs (and is reported) by several child processes, so the
-    // same symbol can arrive here more than once. Keep the first one seen: a
-    // module's results are closure-invariant (its dependencies run before it, in a
-    // fresh process), so every copy is the same execution context - which copy we
-    // keep doesn't change pass/fail. Single-process runs never hit this (the
-    // already-executed guard prevents re-running a test).
-    if (!seenSymbols.insert(tfunc->SymbolName()).second) {
+    // De-duplicate by library and test symbol; the same symbol in another library is another test.
+    // Under forked execution a module that is pulled in as a dependency runs (and is reported) by
+    // several child processes, so the same test can arrive here more than once. It is counted once,
+    // but the copies are different executions and may disagree - never let a pass hide a failure.
+    const TestKey key = {tfunc->Library().get(), tfunc->SymbolName()};
+    auto [it, isNew] = resultIndex.try_emplace(key, results.size());
+    if (!isNew) {
+        const size_t idx = it->second;
+        if ((results[idx]->Result() == kTestResult_Pass) && (result->Result() != kTestResult_Pass)) {
+            testFunctions[idx] = tfunc;
+            results[idx] = result;
+            testsFailed++;
+        }
         return;
     }
 
