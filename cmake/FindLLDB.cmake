@@ -19,7 +19,9 @@ message(STATUS "LLDB CONFIG not found, trying fallback search")
 
 set(_LLDB_HINTS
         ${CMAKE_PREFIX_PATH}
+        /opt/homebrew/opt/lldb
         /opt/homebrew/opt/llvm
+        /usr/local/opt/lldb
         /usr/local/opt/llvm
         /Applications/Xcode.app/Contents/SharedFrameworks
 )
