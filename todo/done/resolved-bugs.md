@@ -242,3 +242,9 @@ real: #1, #2, #3.
   normally; now it is the most severe of both channels as in the authority contract (`result_model.md`). Same for a
   Fatal/Abort caught by the test case. A post hook returning `kTR_Fail` no longer replaces `kTR_FailModule`/
   `kTR_FailAll` from the test case.
+
+### ModuleDepends - silently ignored outside of test_main (audit 2026-12-22, finding 8)
+
+- ✅ RESOLVED (`fix/module-depends-outside-main`, 2026-12-29) — by design module dependencies are declared in `test_main`;
+  the modules are executing after that and rolling back was rejected (see `fork_executor_fixes.md`). The call was silently
+  ignored anywhere else, now it fails the calling test case (always, not only for a module which has started).

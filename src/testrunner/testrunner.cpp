@@ -188,7 +188,9 @@ bool TestRunner::ExecuteMain() {
     //
     auto dummy = TestModule::Create("_dummy-main_");
     SetCurrentTestModule(dummy);
+    isExecutingGlobalMain = true;
     TestResult::Ref result = globalMain->Execute(library, {}, {});
+    isExecutingGlobalMain = false;
     ReportGlobalResult(globalMain);
     // Execute() returns nullptr when it couldn't run (non-idle state, unresolved symbol,
     // no current module) - guard like every other Execute() call site does.

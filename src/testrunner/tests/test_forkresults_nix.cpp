@@ -40,6 +40,8 @@ DLL_EXPORT int test_forkresults_threadstop(ITesting *t);
 DLL_EXPORT int test_forkresults_threadv1(ITesting *t);
 DLL_EXPORT int test_forkresults_hookstopmodule(ITesting *t);
 DLL_EXPORT int test_forkresults_hookstopall(ITesting *t);
+DLL_EXPORT int test_forkresults_moduledeps(ITesting *t);
+DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -350,6 +352,32 @@ DLL_EXPORT int test_forkresults_hookstopall(ITesting *t) {
             TR_ASSERT(t, HasCounts(output, 2, 1));
             TR_ASSERT(t, HasExitCode(output, 1));
         }
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_moduledeps(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        // test_main, test_exit and both modules
+        auto output = RunTrun("", options + " -m allowed " + FixturePath("moduledeps"));
+        TR_ASSERT(t, HasCounts(output, 6, 0));
+        TR_ASSERT(t, HasExitCode(output, 0));
+    }
+    return kTR_Pass;
+}
+
+// Declared anywhere but in test_main: fails, and the dependency is not executed
+DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const auto &module : {"inmain", "inother", "incase", "inhook"}) {
+            auto output = RunTrun("", options + " -m " + module + " " + FixturePath("moduledeps"));
+            TR_ASSERT(t, HasCounts(output, 4, 1));
+            TR_ASSERT(t, HasExitCode(output, 1));
+            TR_ASSERT(t, Contains(output, "must be called from 'test_main'"));
+        }
+        auto output = RunTrun("FIXTURE_EXIT=1", options + " -m allowed " + FixturePath("moduledeps"));
+        TR_ASSERT(t, HasCounts(output, 6, 1));
+        TR_ASSERT(t, HasExitCode(output, 1));
     }
     return kTR_Pass;
 }

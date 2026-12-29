@@ -322,15 +322,19 @@ void TestResponseProxy::CaseDepends(const char *caseName, const char *dependency
     }
 }
 
-// FIXME: Implement
 void TestResponseProxy::ModuleDepends(const char *modName, const char *dependencyList) {
-    std::lock_guard<std::mutex> guard(lock);
     auto ptrRunner = TestRunner::GetCallingRunner();
 
     if (ptrRunner == nullptr) {
         gnilk::Logger::GetLogger("TestResponseProxy")->Error("No test runner!");
         return;
     }
+    if (!ptrRunner->CanAddModuleDependencies()) {
+        // The interface has no line/file for this one, 'symbolName' tells where it comes from
+        Error(0, symbolName.c_str(), std::string("ModuleDepends for '") + modName + "' must be called from 'test_main', ignored");
+        return;
+    }
+    std::lock_guard<std::mutex> guard(lock);
     ptrRunner->AddDependenciesForModule(modName, dependencyList);
 }
 

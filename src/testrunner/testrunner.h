@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 #include "platform.h"
 
@@ -25,6 +26,9 @@ namespace trun {
 
         // ITesting can call-us (any time) to set this...
         void AddDependenciesForModule(const std::string &moduleName, const std::string &dependencyList);
+        // Module dependencies can only be declared in 'test_main'. Later is too late, a module is already
+        // executing by then and can't be rolled back.
+        bool CanAddModuleDependencies() const { return isExecutingGlobalMain; }
 
         // These fetch from either thread_local Context or just Context - depending on IF we are compiled with threads or not
         static void SetCurrentTestModule(TestModule::Ref currentTestModule);
@@ -76,5 +80,6 @@ namespace trun {
         //std::vector<TestFunc::Ref> globals;
         TestFunc::Ref globalMain = nullptr;
         TestFunc::Ref globalExit = nullptr;
+        std::atomic<bool> isExecutingGlobalMain = false;
     };
 }

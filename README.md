@@ -410,7 +410,11 @@ Similar to case-dependencies, you can control/override module execution order by
 This allows for overriding module execution order and other thins. While it also allows for separation when configuring
 modules with side-effects, for example integration testing, where one module might initialize a full system.
 
-Note: Module dependencies must be handled in 'test_main'.
+Note: Module dependencies must be declared in 'test_main'. Anywhere else (like in a module main) is too late as modules are
+already being executed, `ModuleDepends` then fails the test case calling it.
+
+Avoid module dependencies if you can. In fork mode every module is executed in its own process and runs its own copy of the modules
+it depends on. They are executed several times, possibly at the same time, but reported once.
 
 Like:
 ```c++
@@ -895,6 +899,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds
 - `Fatal`/`Abort` in a pre/post hook only failed the test case, they now stop the module/execution
+- `ModuleDepends` outside of `test_main` was silently ignored, it is now a failure
 - An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
 - Using `ITesting` from a thread created by a test case crashed the runner, see [Threads in test cases](#threads-in-test-cases)
 ## v4.0.0
