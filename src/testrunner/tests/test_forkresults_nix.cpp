@@ -24,11 +24,17 @@ DLL_EXPORT int test_forkresults_libraryname(ITesting *t);
 DLL_EXPORT int test_forkresults_casedeps(ITesting *t);
 DLL_EXPORT int test_forkresults_casedepsfilter(ITesting *t);
 DLL_EXPORT int test_forkresults_casedepsstop(ITesting *t);
+DLL_EXPORT int test_forkresults_noflags(ITesting *t);
+DLL_EXPORT int test_forkresults_continueonassert(ITesting *t);
+DLL_EXPORT int test_forkresults_allowthreadexit(ITesting *t);
+DLL_EXPORT int test_forkresults_discardreturn(ITesting *t);
+DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
 static std::string RunDedupFixtures(const std::string &failAt, const std::string &options, const std::string &libraries);
 static std::string RunCaseDepsFixture(const std::string &result, const std::string &options);
+static std::string RunFlagsFixture(const std::string &options);
 static std::string RunTrun(const std::string &environment, const std::string &arguments);
 static std::string FixturePath(const std::string &name);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
@@ -160,6 +166,51 @@ DLL_EXPORT int test_forkresults_casedepsstop(ITesting *t) {
     return kTR_Pass;
 }
 
+//
+// Flags read by the process executing the test must work the same way in a subprocess
+//
+DLL_EXPORT int test_forkresults_noflags(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunFlagsFixture(options);
+        TR_ASSERT(t, HasCounts(output, 4, 3));
+        TR_ASSERT(t, !Contains(output, "REACHED: after assert"));
+        TR_ASSERT(t, Contains(output, "REACHED: after error"));
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_continueonassert(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunFlagsFixture(options + " --continue-on-assert");
+        TR_ASSERT(t, HasCounts(output, 4, 3));
+        TR_ASSERT(t, Contains(output, "REACHED: after assert"));
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_allowthreadexit(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunFlagsFixture(options + " --allow-thread-exit");
+        TR_ASSERT(t, HasCounts(output, 4, 3));
+        TR_ASSERT(t, !Contains(output, "REACHED: after error"));
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_discardreturn(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasCounts(RunFlagsFixture(options + " -r"), 4, 2));
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasCounts(RunFlagsFixture(options + " -g"), 3, 3));
+    }
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -183,6 +234,10 @@ static std::string RunDedupFixtures(const std::string &failAt, const std::string
 
 static std::string RunCaseDepsFixture(const std::string &result, const std::string &options) {
     return RunTrun("FIXTURE_RESULT=" + result, options + " " + FixturePath("casedeps"));
+}
+
+static std::string RunFlagsFixture(const std::string &options) {
+    return RunTrun("", options + " " + FixturePath("flags"));
 }
 
 // Through the shell as Process does not expose the exit code. The module timeout is well below

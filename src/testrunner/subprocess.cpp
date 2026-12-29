@@ -30,21 +30,10 @@ void SubProcess::Start(const IDynLibrary::Ref &library, TestModule::Ref useModul
     name = module->name;
     tStart = pclock::now();
 
-    //
-    // TO-DO
-    //  - Forward certain config settings (like; -G/-D/-r/-c/-C
-    //
-    std::string optionals = {};
-    if (!Config::Instance().testGlobalMain) optionals += "G";
-    if (!Config::Instance().linuxUseDeepBinding) optionals += "D";
-    if (!Config::Instance().skipOnModuleFail) optionals += "c";
-    if (!Config::Instance().stopOnAllFail) optionals += "C";
-
     proc = std::make_unique<Process>(Config::Instance().appName);
     proc->SetCallback(&dataHandler);
-    if (!optionals.empty()) {
-        optionals = "-" + optionals;
-        proc->AddArgument(optionals);
+    for (const auto &argument : Config::Instance().ToSubProcessArguments()) {
+        proc->AddArgument(argument);
     }
 
     proc->AddArgument("--sequential");  // otherwise we would fork ourselves
@@ -53,24 +42,6 @@ void SubProcess::Start(const IDynLibrary::Ref &library, TestModule::Ref useModul
     proc->AddArgument(ipcName);
     proc->AddArgument("-m");            // Append the module
     proc->AddArgument(module->name);
-
-    // Forward the case filter (-t). The parent only tells the child which *module* to run (-m
-    // above); without also forwarding -t the child runs ALL of that module's cases regardless of
-    // the filter. Rejoin the parsed list into the comma-separated form the child's arg parser
-    // expects. The default filter is just {"-"} (all cases) - skip forwarding that to keep the
-    // child command line clean.
-    const auto &testcases = Config::Instance().testcases;
-    if (!testcases.empty() && !((testcases.size() == 1) && (testcases[0] == "-"))) {
-        std::string caseFilter;
-        for (size_t i = 0; i < testcases.size(); i++) {
-            if (i > 0) {
-                caseFilter += ",";
-            }
-            caseFilter += testcases[i];
-        }
-        proc->AddArgument("-t");
-        proc->AddArgument(caseFilter);
-    }
 
     proc->AddArgument(library->Name());
 

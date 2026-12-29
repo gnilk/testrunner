@@ -194,6 +194,47 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     return Config::FromArgRes::kSuccess;
 }
 
+// The reverse of FromArguments, for everything which affects how a test case is executed. NOTE: a new
+// flag which is read by the process executing the tests must be added here, or it is ignored in fork
+// mode. What only concerns the parent (reporting, timeout, concurrency, ...) is left out.
+std::vector<std::string> Config::ToSubProcessArguments() const {
+    std::vector<std::string> arguments;
+
+    std::string flags;
+    if (!testGlobalMain) { flags += "G"; }
+    if (!testModuleGlobals) { flags += "g"; }
+    if (!linuxUseDeepBinding) { flags += "D"; }
+    if (!skipOnModuleFail) { flags += "c"; }
+    if (!stopOnAllFail) { flags += "C"; }
+    if (discardTestReturnCode) { flags += "r"; }
+    if (!flags.empty()) {
+        arguments.push_back("-" + flags);
+    }
+
+    if (continueOnAssert) {
+        arguments.emplace_back("--continue-on-assert");
+    }
+    if (testExecutionType == TestExecutiontype::kThreadedWithExit) {
+        arguments.emplace_back("--allow-thread-exit");
+    }
+
+    // Rejoin the case filter into the comma-separated form the parser expects. The default is just
+    // {"-"} (all cases) - skip that to keep the command line clean.
+    const bool isDefaultFilter = (testcases.size() == 1) && (testcases[0] == "-");
+    if (!testcases.empty() && !isDefaultFilter) {
+        std::string caseFilter;
+        for (const auto &testcase : testcases) {
+            if (!caseFilter.empty()) {
+                caseFilter += ",";
+            }
+            caseFilter += testcase;
+        }
+        arguments.emplace_back("-t");
+        arguments.push_back(caseFilter);
+    }
+    return arguments;
+}
+
 
 void Config::Dump() {
     printf("Current Configuration\n");

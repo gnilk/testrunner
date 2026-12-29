@@ -20,6 +20,8 @@ extern "C" {
     DLL_EXPORT int test_config_dumponly(ITesting *t);
     DLL_EXPORT int test_config_deepbind(ITesting *t);
     DLL_EXPORT int test_config_emptyfilter(ITesting *t);
+    DLL_EXPORT int test_config_subprocessargs(ITesting *t);
+    DLL_EXPORT int test_config_subprocessdefaults(ITesting *t);
 }
 
 DLL_EXPORT int test_config(ITesting *t) {
@@ -108,5 +110,50 @@ DLL_EXPORT int test_config_deepbind(ITesting *t) {
     TR_ASSERT(t, res == Config::FromArgRes::kSuccess);
     TR_ASSERT(t, dumpConfig == false);
     TR_ASSERT(t, useDeepBinding == false);
+    return kTR_Pass;
+}
+
+// Everything affecting the execution of a test must survive the trip to a module subprocess
+DLL_EXPORT int test_config_subprocessargs(ITesting *t) {
+    Config saved = Config::Instance();
+
+    const char *argv[] = {"trun", "-GgDcCr", "--continue-on-assert", "--allow-thread-exit", "-t", "one,!two", "lib.so"};
+    Config::FromArguments(7, argv);
+    const auto arguments = Config::Instance().ToSubProcessArguments();
+
+    // Parse in the same way as the subprocess, starting from the defaults
+    Config::Instance() = saved;
+    std::vector<const char *> subArgv = {"trun"};
+    for (const auto &argument : arguments) {
+        subArgv.push_back(argument.c_str());
+    }
+    subArgv.push_back("lib.so");
+    const auto res = Config::FromArguments(static_cast<int>(subArgv.size()), subArgv.data());
+    const Config parsed = Config::Instance();
+    Config::Instance() = saved;
+
+    TR_ASSERT(t, res == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, !parsed.testGlobalMain);
+    TR_ASSERT(t, !parsed.testModuleGlobals);
+    TR_ASSERT(t, !parsed.linuxUseDeepBinding);
+    TR_ASSERT(t, !parsed.skipOnModuleFail);
+    TR_ASSERT(t, !parsed.stopOnAllFail);
+    TR_ASSERT(t, parsed.discardTestReturnCode);
+    TR_ASSERT(t, parsed.continueOnAssert);
+    TR_ASSERT(t, parsed.testExecutionType == TestExecutiontype::kThreadedWithExit);
+    TR_ASSERT(t, parsed.testcases == std::vector<std::string>({"one", "!two"}));
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"lib.so"}));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_config_subprocessdefaults(ITesting *t) {
+    Config saved = Config::Instance();
+
+    const char *argv[] = {"trun", "lib.so"};
+    Config::FromArguments(2, argv);
+    const auto arguments = Config::Instance().ToSubProcessArguments();
+    Config::Instance() = saved;
+
+    TR_ASSERT(t, arguments.empty());
     return kTR_Pass;
 }

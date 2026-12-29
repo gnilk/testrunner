@@ -37,6 +37,8 @@ namespace trun {
     public:
         static Config &Instance();
         static FromArgRes FromArguments(int argc, const char **argv);
+        // The arguments a module subprocess needs to execute its tests like this process would
+        std::vector<std::string> ToSubProcessArguments() const;
         void Dump();
     public:
         // **** VERY IMPORTANT TO MYSELF: See CTOR for defaults!!!

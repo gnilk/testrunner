@@ -198,3 +198,10 @@ real: #1, #2, #3.
   like any other case, `TestFunc::ExecuteDependencies` is gone. Semantics are those of a dependency which
   happened to sort first: it is counted (also when the filter excludes it), an ordinary failure doesn't
   stop the dependent case, `kTR_FailModule` / `kTR_FailAll` do stop the module / run.
+
+### CLI - flags ignored in fork mode (audit 2026-12-22, finding 4)
+
+- ✅ RESOLVED (`fix/forward-flags-to-subprocess`, 2026-12-29) — `--continue-on-assert`, `--allow-thread-exit`,
+  `-r` and `-g` were never passed on to the module subprocesses. What to forward is now decided in one
+  place, `Config::ToSubProcessArguments`, with a round-trip test; the `forkresults` module checks each flag
+  in fork and sequential mode.
