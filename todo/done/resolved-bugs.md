@@ -277,3 +277,10 @@ real: #1, #2, #3.
   in v4.0.0 when the matchers were unified (147202b). `caseSelect` restores it for modules and cases in both modes. Exclusions
   always win and a list with nothing but exclusions means everything else. The audit is wrong about `-,!case`, that did work;
   what failed was `foo*,!foobar`.
+
+### Self test - 13 failures on purpose in a healthy run (audit 2026-12-22, I1-I3)
+
+- ✅ RESOLVED (`feature/green-test-suite`, 2026-12-29) — 9 moved to `libtrun_fixture_failures`, checked by
+  `forkresults_failures`. `ifv2_assert` was a duplicate of `assert_single`, removed. `ifv1` was V1 code in a V2 library, now executed from `libtrv1_utest`. `tfunc_exec` required a
+  non-threaded mode which doesn't exist any longer, repaired. CI runs the whole suite. `abortall` and `exception` are still
+  excluded. Found on the way: `Fatal`/`Abort` in a test case was reported as `(post-hook)`.

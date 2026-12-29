@@ -200,37 +200,14 @@ I would suggest avoiding the following modules.
 * abortall, various execution abort tests
 * exception, throws on purpose (one intentional fail); doesn't break the execution any longer
 
-When running the full test-suite (06.07.2026) with the following parameters:
+Run the full test-suite with (or `run_test_suite.sh`):
 ```shell
-   trun -m !abortall,!exception,- lib/libtrun_utests.dylib
+   trun -m '!abortall,!exception' lib/libtrun_utests.dylib
 ```
-It will execute 182 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+Nothing must fail, exit code 0, and the same result with `--sequential` (2026-12-29: 160 executed). CI runs it on Linux.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
-(Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
-reporting-hardening branch `fix/reporting-hardening` added 6 regression tests —
-`jsonreport_escapestring`, `report_longline`, `report_popindent`, `config_emptyfilter`,
-`module_procoutput` — none of which change the intentional-fail count. The per-child IPC channel
-branch `fix/ipc-per-child-channel` added 8: the `forkresults` module, which runs a nested `trun` on
-`fixtures/libtrun_fixture_forkresults`, plus `ipcframe_partial`, `ipcfifo_separate` and
-`ipcfifo_noowner`. `fix/result-dedup-per-library` added 8: 6 in `forkresults`, using
-`libtrun_fixture_dedup1/2`, and 2 in `resultsummary`. `fix/case-dependency-results` added 3 in
-`forkresults` (`libtrun_fixture_casedeps`), and 4 existing cases which were executed as dependencies
-are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `depends_writeDb`.
-`fix/forward-flags-to-subprocess` added 8: 6 in `forkresults` (`libtrun_fixture_flags`) and 2 in `config`.
-`fix/filter-value-as-flags` added 4: 3 in `config` and `forkresults_dashfilter`.
-`feature/exit-codes` added 3 in `forkresults`.
-`fix/exception-crash` added `forkresults_exceptions`; with the `exception` module included it was 157/14.
-`fix/itesting-foreign-thread` added 4: 3 in `forkresults` (`libtrun_fixture_threads/threadsv1`) and
-`resultdecision_afterend`; including `exception` it was 161/14.
-`fix/hook-severity` added 3: 2 in `forkresults` (`libtrun_fixture_hooks`) and `resultdecision_mostsevere`;
-including `exception` it was 164/14.
-`fix/module-depends-outside-main` added 2 in `forkresults` (`libtrun_fixture_moduledeps`); including
-`exception` it was 166/14.
-`fix/argument-validation` added 6: 5 in `config` and `forkresults_badarguments`; including `exception` it was
-172/14.
-`fix/process-spin-wait` added 4 in `module`; including `exception` it was 176/14.
-`fix/kill-process-tree` added 5: 4 in `forkresults` (`libtrun_fixture_proctree`) and `module_prockillearly`;
-including `exception` it was 181/14.
-`fix/filter-order` added 3: `execorder_exclude` and 2 in `forkresults` (`libtrun_fixture_order`); including
-`exception` it is 184/14.)
+
+**A test which fails on purpose does not belong in `trun_utests`.** Put it in a fixture library
+(`src/testrunner/tests/fixtures`, `trun_add_fixture` in `src/app/trun/CMakeLists.txt`) and check the outcome from the
+`forkresults` module, which runs a nested `trun` on the fixtures in fork and sequential mode.

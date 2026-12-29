@@ -9,25 +9,9 @@ extern "C" {
     DLL_EXPORT int test_main(ITesting *t);
     DLL_EXPORT int test_exit(ITesting *t);
 
-    DLL_EXPORT int test_ifv2(ITesting *t);
-    DLL_EXPORT int test_ifv2_assert(ITesting *t);
-    DLL_EXPORT int test_ifv2_exit(ITesting *t);
-
     DLL_EXPORT int test_prepost(ITesting *t);
     DLL_EXPORT int test_prepost_dummy(ITesting *t);
     DLL_EXPORT int test_prepost_exit(ITesting *t);
-
-    DLL_EXPORT int test_prefail(ITesting *t);
-    DLL_EXPORT int test_prefail_dummy(ITesting *t);
-    DLL_EXPORT int test_prefail_exit(ITesting *t);
-
-    DLL_EXPORT int test_postfail(ITesting *t);
-    DLL_EXPORT int test_postfail_dummy(ITesting *t);
-    DLL_EXPORT int test_postfail_exit(ITesting *t);
-
-    DLL_EXPORT int test_abortmod(ITesting *t);
-    DLL_EXPORT int test_abortmod_dummy(ITesting *t);
-    DLL_EXPORT int test_abortmod_exit(ITesting *t);
 
     DLL_EXPORT int test_abortall(ITesting *t);
     DLL_EXPORT int test_abortall_dummy(ITesting *t);
@@ -90,73 +74,7 @@ DLL_EXPORT int test_main(ITesting *t) {
 DLL_EXPORT int test_exit(ITesting *t) {
     return kTR_Pass;
 }
-DLL_EXPORT int test_ifv2(ITesting *t) {
-    printf("ifv2 - module main\n");
 
-
-    return kTR_Pass;
-}
-
-DLL_EXPORT int test_ifv2_exit(ITesting *t) {
-        printf("ifv2 - module exit\n");
-        return kTR_Pass;
-}
-
-DLL_EXPORT int test_ifv2_assert(ITesting *t) {
-    printf("ifv2 - module exit\n");
-    TR_ASSERT(t, false);
-    return kTR_Pass;
-}
-
-//
-// Test failing during pre-hook
-//
-static int prefail_pre(ITesting *t) {
-    TR_ASSERT(t, false);
-    return kTR_Pass;
-}
-static int prefail_post(ITesting *t) {
-    return kTR_Pass;
-}
-
-DLL_EXPORT int test_prefail(ITesting *t) {
-    t->SetPreCaseCallback(prefail_pre);
-    t->SetPostCaseCallback(prefail_post);
-    return kTR_Pass;
-}
-DLL_EXPORT int test_prefail_dummy(ITesting *t) {
-    printf(":::: SHOULD NOT BE SEEN:::\n");
-    return kTR_Pass;
-}
-DLL_EXPORT int test_prefail_exit(ITesting *t) {
-    return kTR_Pass;
-}
-
-//
-// Test failing during post-hook
-//
-
-static int postfail_pre(ITesting *t) {
-    return kTR_Pass;
-}
-static int postfail_post(ITesting *t) {
-    TR_ASSERT(t, false);
-    return kTR_Pass;
-}
-
-DLL_EXPORT int test_postfail(ITesting *t) {
-    t->SetPreCaseCallback(postfail_pre);
-    t->SetPostCaseCallback(postfail_post);
-    return kTR_Pass;
-}
-DLL_EXPORT int test_postfail_dummy(ITesting *t) {
-    return kTR_Pass;
-}
-DLL_EXPORT int test_postfail_exit(ITesting *t) {
-    return kTR_Pass;
-}
-
-//
 static bool was_pre_called = false;
 static bool was_post_called = false;
 
@@ -183,16 +101,6 @@ DLL_EXPORT int test_prepost_dummy(ITesting *t) {
 DLL_EXPORT int test_prepost_exit(ITesting *t) {
     TR_ASSERT(t, was_pre_called);
     TR_ASSERT(t, was_post_called);
-    return kTR_Pass;
-}
-
-DLL_EXPORT int test_abortmod(ITesting *t) {
-    return kTR_Pass;
-}
-DLL_EXPORT int test_abortmod_dummy(ITesting *t) {
-    return kTR_FailModule;
-}
-DLL_EXPORT int test_abortmod_exit(ITesting *t) {
     return kTR_Pass;
 }
 

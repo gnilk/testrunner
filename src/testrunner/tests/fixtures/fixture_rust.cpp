@@ -1,11 +1,13 @@
 //
 // Created by gnilk on 23.04.24.
-// These tests are specifically for verifying the Rust port of the test-runner
-// they don't test anything internally - they are compiled in and added to the rust project as a binary so..
+// Fixture for test_forkresults_nix.cpp - NOT part of trun_utests, several cases fail on purpose.
+//
+// Originally written to verify a Rust port of the test-runner, which isn't maintained.
 //
 #define GNILK_TRUN_CLIENT_IMPL
-#include "ext_testinterface/testinterface.h"
-#include "logger.h"
+#include "testinterface.h"
+#include <stdint.h>
+#include <stdio.h>
 #include <functional>
 #include <string.h>
 

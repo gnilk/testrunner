@@ -16,8 +16,8 @@
 # Usage:
 #   ./run_test_suite.sh [build-dir]      # default build-dir: cmake-build-debug
 #
-# Expected (2026-12): 182 executed / 13 failed - the 13 are intentional self-fail fixtures,
-# and fork == sequential. The exit code is therefore 1 (tests failed); 2 is a real problem.
+# Expected: 0 failed and exit code 0, fork == sequential. Tests which fail on purpose are in the
+# fixture libraries (src/testrunner/tests/fixtures), executed by the 'forkresults' module.
 #
 set -euo pipefail
 
@@ -42,4 +42,4 @@ if [[ ! -f "${UTESTS}" ]]; then
 fi
 
 echo "==> Running self-test suite (excluding the deliberately-terminating abortall/exception modules)"
-exec "${TRUN}" -m '!abortall,!exception,-' "${UTESTS}"
+exec "${TRUN}" -m '!abortall,!exception' "${UTESTS}"

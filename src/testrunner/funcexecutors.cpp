@@ -215,7 +215,8 @@ int TestFuncExecutorSequential::Execute(TestFunc *testFunc, const CBPrePostHook 
 
     // IF the thread is terminated - this won't matter - we will be in the correct state
     // However, IF post-hook is successful - but main function failed - we have changed the state and should change it back..
-    if (testReturnCode != kTR_Pass) {
+    // Fatal/Abort in the test case leaves without a return code
+    if ((testReturnCode != kTR_Pass) || proxy.WasForciblyTerminated()) {
         testFunc->ChangeExecState(TestFunc::kExecState::Main);
     }
 

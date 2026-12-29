@@ -55,7 +55,6 @@ list(APPEND embedsrc ${CMAKE_SOURCE_DIR}/src/testrunner/trunlib.cpp ${CMAKE_SOUR
 #list(APPEND embedsrc ${CMAKE_SOURCE_DIR}/src/shared/strutil.cpp)
 
 # add unit tests
-list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_assert.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_cdepends.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_config.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_coverage.cpp)
@@ -68,12 +67,10 @@ list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_mdepends.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_report.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_resultdecision.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_resultsummary.cpp)
-list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_rust.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_strutil.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_testfunc.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_testmod.cpp)
 list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testrunner/tests/test_timer.cpp)
-list(APPEND testsrc ${CMAKE_SOURCE_DIR}/src/testv1/test_v1module.cpp)
 
 # Platform specific sources
 if (UNIX)
@@ -185,6 +182,8 @@ if(UNIX)
     trun_add_fixture(trun_fixture_moduledeps fixture_moduledeps.cpp)
     trun_add_fixture(trun_fixture_proctree fixture_proctree.cpp)
     trun_add_fixture(trun_fixture_order fixture_order.cpp)
+    trun_add_fixture(trun_fixture_failures fixture_failures.cpp)
+    target_sources(trun_fixture_failures PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/fixture_rust.cpp)
     # Two libraries with the same symbols
     trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
     target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)
@@ -194,6 +193,9 @@ endif()
 
 add_library(trv1_utest SHARED ${CMAKE_SOURCE_DIR}/src/testv1/test_v1module.cpp)
 target_link_libraries(trv1_utest PUBLIC trun_common_options ${platformlibs})
+
+# Executed by test_forkresults_nix.cpp
+add_dependencies(trun_utests trv1_utest)
 
 add_library(trv2_utest SHARED ${CMAKE_SOURCE_DIR}/src/testv2/test_v2module.cpp)
 target_link_libraries(trv2_utest PUBLIC trun_common_options ${platformlibs})

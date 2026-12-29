@@ -3,6 +3,7 @@
 // Runs a real trun process (fork mode) on a fixture library and checks the final report.
 // Like the 'module' tests this must be executed from the build directory.
 //
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,9 @@ DLL_EXPORT int test_forkresults_killsignal(ITesting *t);
 DLL_EXPORT int test_forkresults_leaverunning(ITesting *t);
 DLL_EXPORT int test_forkresults_moduleorder(ITesting *t);
 DLL_EXPORT int test_forkresults_caseorder(ITesting *t);
+DLL_EXPORT int test_forkresults_failures(ITesting *t);
+DLL_EXPORT int test_forkresults_multipleasserts(ITesting *t);
+DLL_EXPORT int test_forkresults_v1library(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -59,7 +63,9 @@ static std::string RunTrun(const std::string &environment, const std::string &ar
 static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning);
 static std::string RunScript(const std::string &script);
 static std::string FixturePath(const std::string &name);
+static std::string LibraryPath(const std::string &path);
 static std::string ExecutedTests(const std::string &options);
+static bool HasFailure(const std::string &output, const std::string &failure, const std::string &detail);
 static bool HasExitCode(const std::string &output, int exitCode);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
 static bool Contains(const std::string &output, const std::string &text);
@@ -460,6 +466,54 @@ DLL_EXPORT int test_forkresults_caseorder(ITesting *t) {
     return kTR_Pass;
 }
 
+// Everything which fails on purpose. Each must fail in its own way and nothing else must fail.
+DLL_EXPORT int test_forkresults_failures(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " " + FixturePath("failures"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_single", "true==false"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_multiple", "1==2"));
+        TR_ASSERT(t, HasFailure(output, "[tma]: test_badreturn_negative", ""));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_prefail_dummy (pre-hook)", "fixture_failures.cpp"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_postfail_dummy (post-hook)", "fixture_failures.cpp"));
+        TR_ASSERT(t, HasFailure(output, "[tMa]: test_abortmod_dummy", ""));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_rust_assert", "fixture_rust.cpp"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_rust_fail", ""));
+        TR_ASSERT(t, HasFailure(output, "[tMa]: test_rust_fatal", "asfasf"));
+        TR_ASSERT(t, HasCounts(output, 20, 9));
+        TR_ASSERT(t, HasExitCode(output, 1));
+        TR_ASSERT(t, !Contains(output, "SHOULD NOT BE SEEN"));
+        TR_ASSERT(t, !Contains(output, "this should not be seen"));
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_multipleasserts(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        const std::string multiple = options + " -m assert -t multiple ";
+        auto output = RunTrun("", multiple + FixturePath("failures"));
+        TR_ASSERT(t, Contains(output, "1==2"));
+        TR_ASSERT(t, !Contains(output, "3==4"));
+
+        output = RunTrun("", multiple + "--continue-on-assert " + FixturePath("failures"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_multiple", "1==2"));
+        TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_multiple", "3==4"));
+        TR_ASSERT(t, HasCounts(output, 2, 1));
+    }
+    return kTR_Pass;
+}
+
+// Built with the V1 interface, the hooks don't return anything
+DLL_EXPORT int test_forkresults_v1library(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " " + LibraryPath("lib/libtrv1_utest"));
+        TR_ASSERT(t, HasCounts(output, 4, 0));
+        TR_ASSERT(t, HasExitCode(output, 0));
+        TR_ASSERT(t, Contains(output, "Pre V1"));
+        TR_ASSERT(t, Contains(output, "Post V1"));
+    }
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -523,10 +577,14 @@ static std::string RunScript(const std::string &script) {
 }
 
 static std::string FixturePath(const std::string &name) {
+    return LibraryPath("fixtures/libtrun_fixture_" + name);
+}
+
+static std::string LibraryPath(const std::string &path) {
 #ifdef APPLE
-    return "fixtures/libtrun_fixture_" + name + ".dylib";
+    return path + ".dylib";
 #else
-    return "fixtures/libtrun_fixture_" + name + ".so";
+    return path + ".so";
 #endif
 }
 
@@ -542,6 +600,21 @@ static std::string ExecutedTests(const std::string &options) {
         executed += output.substr(start, output.find('\n', start) - start) + " ";
     }
     return executed;
+}
+
+// failure; like "[Tma]: test_module_case", the detail must be on the same line
+static bool HasFailure(const std::string &output, const std::string &failure, const std::string &detail) {
+    // Exported symbols start with '_' on macOS
+    std::string summary = output.substr(std::min(output.find("Failed:\n"), output.size()));
+    for (auto pos = summary.find(": _test_"); pos != std::string::npos; pos = summary.find(": _test_")) {
+        summary.erase(pos + 2, 1);
+    }
+    for (auto pos = summary.find(failure + ","); pos != std::string::npos; pos = summary.find(failure + ",", pos + 1)) {
+        if (Contains(summary.substr(pos, summary.find('\n', pos) - pos), detail)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static bool HasExitCode(const std::string &output, int exitCode) {

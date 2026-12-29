@@ -908,6 +908,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - Flags can be combined with an option taking a value, if it is the last one: `-vm mod`
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
+- `Fatal`/`Abort` in a test case was reported as a failure of the post-hook, if the module had one
 - The order of the `-m` and `-t` lists is the order of execution again, it was ignored in v4.0.0
 - Exclusions always win: `foo*,!foobar` skips `foobar`. Just an exclusion (`!case`) is everything else, was nothing
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds

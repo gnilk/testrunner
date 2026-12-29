@@ -30,6 +30,7 @@ extern "C" {
     DLL_EXPORT int test_config_badnumber(ITesting *t);
     DLL_EXPORT int test_config_bundledvalue(ITesting *t);
     DLL_EXPORT int test_config_inputsanywhere(ITesting *t);
+    DLL_EXPORT int test_config_queryinterface(ITesting *t);
 }
 
 static Config::FromArgRes Parse(const std::vector<const char *> &arguments, Config &outConfig);
@@ -320,4 +321,21 @@ static Config::FromArgRes Parse(const std::vector<const char *> &arguments, Conf
     outConfig = Config::Instance();
     Config::Instance() = saved;
     return res;
+}
+
+// How a test case can read the configuration of the runner executing it
+DLL_EXPORT int test_config_queryinterface(ITesting *t) {
+    ITestingConfig *runnerConfig = nullptr;
+    t->QueryInterface(ITestingConfig_IFace_ID, (void **)&runnerConfig);
+    TR_ASSERT(t, runnerConfig != nullptr);
+
+    TRUN_ConfigItem continueOnAssert = {};
+    runnerConfig->Get("continue_on_assert", &continueOnAssert);
+    TR_ASSERT(t, continueOnAssert.isValid);
+    TR_ASSERT(t, continueOnAssert.value_type == kTRCfgType_Bool);
+
+    TRUN_ConfigItem unknown = {};
+    runnerConfig->Get("no_such_item", &unknown);
+    TR_ASSERT(t, !unknown.isValid);
+    return kTR_Pass;
 }

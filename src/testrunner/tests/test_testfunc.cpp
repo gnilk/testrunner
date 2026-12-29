@@ -20,11 +20,13 @@ extern "C" {
     DLL_EXPORT int test_tfunc_modfilter_trailing(ITesting *t);
     DLL_EXPORT int test_tfunc_casematch_simple(ITesting *t);
     DLL_EXPORT int test_tfunc_empty(ITesting *t);
-    DLL_EXPORT int test_tfunc_illegalreturn(ITesting *t);
 }
 
 
+static bool isMockExecuted = false;
+
 static int test_mock_func(ITesting *t) {
+    isMockExecuted = true;
     printf("INTERNAL MOCKED TEST FUNCTION!\n");
     return kTR_Pass;
 }
@@ -65,24 +67,9 @@ DLL_EXPORT int test_tfunc_globals(ITesting *t) {
 
 DLL_EXPORT int test_tfunc_exec(ITesting *t) {
 
-    ITestingConfig *itrun_config = nullptr;
-    t->QueryInterface(ITestingConfig_IFace_ID, (void **)&itrun_config);
-    if (itrun_config == nullptr) {
-        return kTR_Fail;
-    }
-    TRUN_ConfigItem threadedTestExecution = {};
-    itrun_config->Get("enableThreadTestExecution", &threadedTestExecution);
-    if (!threadedTestExecution.isValid) {
-        return kTR_Fail;
-    }
-    if (threadedTestExecution.value.boolean) {
-        printf("FAIL - this test doesn't work in a threaded environment!!!\n");
-        return kTR_Fail;
-    }
-
-    // Note: This test won't work in threaded mode...
     DynlibMock::Ref mockDynLib = std::make_shared<DynlibMock>();
     TestFunc func("test_mock_func", "mock", "func");
+    func.SetLibrary(mockDynLib);
     TR_ASSERT(t, !func.IsGlobal());
     TR_ASSERT(t, !func.IsGlobalMain());
     TR_ASSERT(t, !func.IsGlobalExit());
@@ -99,12 +86,12 @@ DLL_EXPORT int test_tfunc_exec(ITesting *t) {
     TestRunner::SetCurrentTestModule(mockModule);
 
     auto testResult = func.Execute(mockDynLib, {}, {});
+    TestRunner::SetCurrentTestModule(actualRunningModule);
     TR_ASSERT(t, testResult != nullptr);
 
     TR_ASSERT(t, testResult->Errors() == 0);
     TR_ASSERT(t, testResult->Result() == kTestResult_Pass);
-
-    TestRunner::SetCurrentTestModule(actualRunningModule);
+    TR_ASSERT(t, isMockExecuted);
 
     return kTR_Pass;
 }
@@ -190,6 +177,3 @@ DLL_EXPORT int test_tfunc_empty(ITesting *t) {
     return kTR_Pass;
 }
 
-DLL_EXPORT int test_tfunc_illegalreturn(ITesting *t) {
-    return -1;
-}
