@@ -42,6 +42,7 @@ DLL_EXPORT int test_forkresults_hookstopmodule(ITesting *t);
 DLL_EXPORT int test_forkresults_hookstopall(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledeps(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t);
+DLL_EXPORT int test_forkresults_badarguments(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -378,6 +379,16 @@ DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t) {
         auto output = RunTrun("FIXTURE_EXIT=1", options + " -m allowed " + FixturePath("moduledeps"));
         TR_ASSERT(t, HasCounts(output, 6, 1));
         TR_ASSERT(t, HasExitCode(output, 1));
+    }
+    return kTR_Pass;
+}
+
+// Nothing is executed
+DLL_EXPORT int test_forkresults_badarguments(ITesting *t) {
+    for (const auto &options : {"--sequencial", "-z", "--max-concurrency abc", "-mv manypass"}) {
+        auto output = RunFixture(options);
+        TR_ASSERT(t, HasExitCode(output, 2));
+        TR_ASSERT(t, !Contains(output, "=== RUN"));
     }
     return kTR_Pass;
 }

@@ -18,6 +18,7 @@
  - 2018.12.21, FKling, Support for test case specification and skipping test_main
  - 2018.10.18, FKling, Implementation
  ---------------------------------------------------------------------------*/
+#include <limits>
 #include <string>
 #include <stdint.h>
 #include <inttypes.h>
@@ -111,12 +112,24 @@ static void ConfigureLogger() {
 }
 */
 
+static bool ParseNumber(ArgParser &argParser, uint16_t &outValue, const std::string &option);
+
 // Argument parsing using ArgParser. The embedded front-end doesn't call this (it sets
 // Config directly via RunTests()), but it compiles into every target all the same.
 Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     ArgParser argParser(argc, argv);
-    // Every option parsed with 'TryParse' below must be in this list
-    argParser.SetValueOptions({"-m", "-t", "-R", "-O", "--module-timeout", "--max-concurrency", "--ipc-name"});
+    // Every option below must be listed here, anything else is rejected
+    const auto error = argParser.SetOptions({
+        .flagLetters = "hH?rdxDlScCgGsv",
+        .valueLetters = "ROtm",
+        .flagNames = {"--help", "--version", "--verbose", "--sequential", "--continue-on-assert", "--continue_on_assert",
+                      "--allow-thread-exit", "--subprocess", "--coverage"},
+        .valueNames = {"--module-timeout", "--max-concurrency", "--ipc-name"},
+    });
+    if (!error.empty()) {
+        fmt::println(stderr, "Error: {}, use --help to list the options", error);
+        return FromArgRes::kError;
+    }
     Config::Instance().appName = argv[0];
     if (argParser.IsPresent("-hH?","--help")) {
         return FromArgRes::kHelp;
@@ -176,8 +189,10 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     if (argParser.IsPresent("", "--allow-thread-exit")) {
         Config::Instance().testExecutionType = trun::TestExecutiontype::kThreadedWithExit;
     }
-    Config::Instance().moduleExecTimeoutSec = *argParser.TryParse(Config::Instance().moduleExecTimeoutSec, "", "--module-timeout");
-    Config::Instance().moduleExecConcurrency = *argParser.TryParse(Config::Instance().moduleExecConcurrency, "", "--max-concurrency");
+    if (!ParseNumber(argParser, Config::Instance().moduleExecTimeoutSec, "--module-timeout") ||
+        !ParseNumber(argParser, Config::Instance().moduleExecConcurrency, "--max-concurrency")) {
+        return FromArgRes::kError;
+    }
     Config::Instance().ipcName = *argParser.TryParse(Config::Instance().ipcName, "", "--ipc-name");
 
     // Hidden
@@ -188,12 +203,22 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     Config::Instance().isCoverageRunning = argParser.IsPresent("", "--coverage");
 
 
-    if (argParser.CopyEndArgs(Config::Instance().inputs, false) < 0) {
-        fmt::println(stderr, "Error: Failed to parse arguments");
-        return Config::FromArgRes::kError;
+    if (!argParser.Inputs().empty()) {
+        Config::Instance().inputs = argParser.Inputs();
     }
 
     return Config::FromArgRes::kSuccess;
+}
+
+// Keeps the current value if the option isn't present, returns false (and tells why) if it isn't a valid number
+static bool ParseNumber(ArgParser &argParser, uint16_t &outValue, const std::string &option) {
+    const auto value = argParser.TryParse(outValue, "", option);
+    if (!value.has_value()) {
+        fmt::println(stderr, "Error: Invalid value for '{}', must be a number from 0 to {}", option, std::numeric_limits<uint16_t>::max());
+        return false;
+    }
+    outValue = *value;
+    return true;
 }
 
 // The reverse of FromArguments, for everything which affects how a test case is executed or what it

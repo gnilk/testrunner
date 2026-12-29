@@ -25,7 +25,15 @@ extern "C" {
     DLL_EXPORT int test_config_dashvaluelast(ITesting *t);
     DLL_EXPORT int test_config_flagsaroundvalue(ITesting *t);
     DLL_EXPORT int test_config_subprocessdefaults(ITesting *t);
+    DLL_EXPORT int test_config_unknownoption(ITesting *t);
+    DLL_EXPORT int test_config_missingvalue(ITesting *t);
+    DLL_EXPORT int test_config_badnumber(ITesting *t);
+    DLL_EXPORT int test_config_bundledvalue(ITesting *t);
+    DLL_EXPORT int test_config_inputsanywhere(ITesting *t);
 }
+
+static Config::FromArgRes Parse(const std::vector<const char *> &arguments, Config &outConfig);
+static bool IsRejected(const std::vector<const char *> &arguments);
 
 DLL_EXPORT int test_config(ITesting *t) {
     return kTR_Pass;
@@ -225,4 +233,91 @@ DLL_EXPORT int test_config_flagsaroundvalue(ITesting *t) {
     TR_ASSERT(t, parsed.executeTests);
     TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"lib.so"}));
     return kTR_Pass;
+}
+
+DLL_EXPORT int test_config_unknownoption(ITesting *t) {
+    TR_ASSERT(t, IsRejected({"--sequencial", "lib.so"}));
+    TR_ASSERT(t, IsRejected({"--module-timeout=5", "lib.so"}));
+    TR_ASSERT(t, IsRejected({"-z", "lib.so"}));
+    TR_ASSERT(t, IsRejected({"-vzS", "lib.so"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "--nope"}));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_config_missingvalue(ITesting *t) {
+    TR_ASSERT(t, IsRejected({"lib.so", "-m"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "-t"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "-R"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "-O"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "-vm"}));
+    TR_ASSERT(t, IsRejected({"lib.so", "--module-timeout"}));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_config_badnumber(ITesting *t) {
+    for (const auto &option : {"--module-timeout", "--max-concurrency"}) {
+        TR_ASSERT(t, IsRejected({option, "abc", "lib.so"}));
+        TR_ASSERT(t, IsRejected({option, "10abc", "lib.so"}));
+        TR_ASSERT(t, IsRejected({option, "", "lib.so"}));
+        TR_ASSERT(t, IsRejected({option, "-1", "lib.so"}));
+        TR_ASSERT(t, IsRejected({option, "70000", "lib.so"}));
+        TR_ASSERT(t, IsRejected({option, "99999999999999999999", "lib.so"}));
+    }
+
+    Config parsed = Config::Instance();
+    TR_ASSERT(t, Parse({"--module-timeout", "0", "--max-concurrency", "65535", "lib.so"}, parsed) == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.moduleExecTimeoutSec == 0);
+    TR_ASSERT(t, parsed.moduleExecConcurrency == 65535);
+    return kTR_Pass;
+}
+
+// Flags can be combined with one option taking a value if that is the last one
+DLL_EXPORT int test_config_bundledvalue(ITesting *t) {
+    Config parsed = Config::Instance();
+    TR_ASSERT(t, Parse({"-vSm", "many", "-rt", "-,!x", "lib.so"}, parsed) == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.verbose == 1);
+    TR_ASSERT(t, parsed.printPassSummary);
+    TR_ASSERT(t, parsed.discardTestReturnCode);
+    TR_ASSERT(t, parsed.executeTests);
+    TR_ASSERT(t, parsed.modules == std::vector<std::string>({"many"}));
+    TR_ASSERT(t, parsed.testcases == std::vector<std::string>({"-", "!x"}));
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"lib.so"}));
+
+    TR_ASSERT(t, IsRejected({"-mv", "many", "lib.so"}));
+    TR_ASSERT(t, IsRejected({"-mt", "many", "case", "lib.so"}));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_config_inputsanywhere(ITesting *t) {
+    Config parsed = Config::Instance();
+    TR_ASSERT(t, Parse({"one.so", "-v", "two.so", "-m", "mod", "three.so", "-S"}, parsed) == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"one.so", "two.so", "three.so"}));
+    TR_ASSERT(t, parsed.modules == std::vector<std::string>({"mod"}));
+
+    // Everything after '--' is an input
+    TR_ASSERT(t, Parse({"-v", "--", "-odd.so"}, parsed) == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"-odd.so"}));
+
+    // Without any the default is kept
+    const auto defaultInputs = Config::Instance().inputs;
+    TR_ASSERT(t, Parse({"-v"}, parsed) == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.inputs == defaultInputs);
+    return kTR_Pass;
+}
+
+static bool IsRejected(const std::vector<const char *> &arguments) {
+    Config parsed = Config::Instance();
+    return Parse(arguments, parsed) == Config::FromArgRes::kError;
+}
+
+// Leaves the configuration of the running trun untouched
+static Config::FromArgRes Parse(const std::vector<const char *> &arguments, Config &outConfig) {
+    std::vector<const char *> argv = {"trun"};
+    argv.insert(argv.end(), arguments.begin(), arguments.end());
+
+    Config saved = Config::Instance();
+    const auto res = Config::FromArguments(static_cast<int>(argv.size()), argv.data());
+    outConfig = Config::Instance();
+    Config::Instance() = saved;
+    return res;
 }

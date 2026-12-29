@@ -248,3 +248,10 @@ real: #1, #2, #3.
 - ✅ RESOLVED (`fix/module-depends-outside-main`, 2026-12-29) — by design module dependencies are declared in `test_main`;
   the modules are executing after that and rolling back was rejected (see `fork_executor_fixes.md`). The call was silently
   ignored anywhere else, now it fails the calling test case (always, not only for a module which has started).
+
+### CLI - bad arguments were not rejected (audit 2026-12-22, finding 10)
+
+- ✅ RESOLVED (`fix/argument-validation`, 2026-12-29) — `ArgParser::SetOptions` checks the command line against the accepted
+  options before anything is parsed (replaces `SetValueOptions`). Unknown options, missing values and invalid or out of
+  range numbers give exit code 2 and nothing is executed. `-vm mod` works and inputs can be placed anywhere. Opt-in:
+  tcov doesn't use it, only the stricter number parsing is shared.

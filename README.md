@@ -895,6 +895,10 @@ It is very helpful when you are writing unit-tests and want to see exactly which
   - Large results in fork mode
   - Tests with the same name in several libraries (like `test_main`)
   - Test cases executed as a dependency
+- <b>Invalid arguments are errors</b> (exit code 2, nothing is executed): unknown options, missing values and invalid numbers.
+  Previously they were ignored or gave unexpected values, check scripts for old options
+- Inputs can be placed anywhere, `trun lib.so -v` ignored `lib.so`. Use `--` before an input starting with `-`
+- Flags can be combined with an option taking a value, if it is the last one: `-vm mod`
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds

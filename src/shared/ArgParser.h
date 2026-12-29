@@ -12,7 +12,9 @@
 #include <ranges>
 #include <algorithm>
 #include <charconv>
+#include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 //
@@ -54,21 +56,96 @@ public:
     ArgParser(size_t argc, const char **argv) : args{argv, argc} {
     }
     virtual ~ArgParser() = default;
+    ArgParser(const ArgParser &) = delete;
+    ArgParser &operator=(const ArgParser &) = delete;
 
     void SetStopCondition(const std::string &stopArg) {
         stoparg = stopArg;
     }
 
-    // Declare which options are followed by a value. The value is then never mistaken for an option or a
-    // list of flags, even if it starts with a '-' (like: '-t -,!exit'). Call before anything is parsed.
-    void SetValueOptions(const std::vector<std::string> &options) {
-        isValue.assign(args.size(), false);
-        for (size_t i = 1; (i + 1) < args.size(); ++i) {
-            if (std::find(options.begin(), options.end(), args[i]) != options.end()) {
+    // Everything an application accepts. Letters are options like '-v', names are written in full like '--verbose'.
+    struct Options {
+        std::string flagLetters;
+        std::string valueLetters;               // followed by a value
+        std::vector<std::string> flagNames;
+        std::vector<std::string> valueNames;    // followed by a value
+    };
+
+    // Optional; checks the command line against what is accepted. Returns an error message if there is something
+    // wrong with it, otherwise an empty string. Call before anything is parsed.
+    //
+    // After this:
+    //  - a value is never mistaken for an option or a list of flags, even if it starts with a '-' (like: '-t -,!exit')
+    //  - flags can be bundled with an option taking a value if it is the last one ('-vm mod' is '-v -m mod')
+    //  - everything else, regardless of where, is available through 'Inputs'. Including all arguments after '--'
+    [[nodiscard]]
+    std::string SetOptions(const Options &options) {
+        std::vector<std::string> accepted;
+        std::vector<bool> acceptedIsValue;
+        auto accept = [&accepted, &acceptedIsValue](const std::string &arg, bool isArgValue) {
+            accepted.push_back(arg);
+            acceptedIsValue.push_back(isArgValue);
+        };
+
+        accept(args[0], false);
+        for (size_t i = 1; i < args.size(); ++i) {
+            const std::string arg = args[i];
+            if (arg == "--") {
+                inputs.insert(inputs.end(), args.begin() + static_cast<std::ptrdiff_t>(i) + 1, args.end());
+                break;
+            }
+            if (!IsValidArgument(arg)) {
+                inputs.push_back(arg);
+                continue;
+            }
+
+            bool hasValue = false;
+            if (arg.starts_with("--")) {
+                hasValue = Contains(options.valueNames, arg);
+                if (!hasValue && !Contains(options.flagNames, arg)) {
+                    return "Unknown option '" + arg + "'";
+                }
+                accept(arg, false);
+            } else {
+                if (arg.length() == 1) {
+                    return "Unknown option '-'";
+                }
+                for (size_t j = 1; j < arg.length(); ++j) {
+                    const std::string option = std::string("-") + arg[j];
+                    hasValue = (options.valueLetters.find(arg[j]) != std::string::npos);
+                    if (!hasValue && (options.flagLetters.find(arg[j]) == std::string::npos)) {
+                        return "Unknown option '" + option + "'" + ((arg.length() > 2) ? " in '" + arg + "'" : "");
+                    }
+                    if (hasValue && ((j + 1) < arg.length())) {
+                        return "Option '" + option + "' takes a value, it must be the last one in '" + arg + "'";
+                    }
+                    accept(option, false);
+                }
+            }
+
+            if (hasValue) {
+                if ((i + 1) >= args.size()) {
+                    return "Value missing for '" + arg + "'";
+                }
                 ++i;
-                isValue[i] = true;
+                accept(args[i], true);
             }
         }
+
+        // From now on this is what we parse
+        ownedArgs = std::move(accepted);
+        isValue = std::move(acceptedIsValue);
+        ownedArgPointers.clear();
+        for (const auto &arg : ownedArgs) {
+            ownedArgPointers.push_back(arg.c_str());
+        }
+        args = ownedArgPointers;
+        return {};
+    }
+
+    // What isn't an option or the value of an option, requires 'SetOptions'
+    const std::vector<std::string> &Inputs() const {
+        return inputs;
     }
 
     // Parse flags (true/false) based on presence of an option...  expecting no arguments...
@@ -200,7 +277,7 @@ public:
     int CopyEndArgs(std::vector<TValue> &outValues, bool append = true) const {
 
         auto it = args.end()-1;
-        while((it != args.begin()) && ((*it[0] != '-') || IsOptionValue(it - args.begin()))) --it;
+        while((*it[0] != '-') && (it != args.begin())) --it;
         std::string stopArg = *it;
         // advance the argument
         ++it;
@@ -286,7 +363,10 @@ protected:
             }
         }
     }
-    // True if this argument is the value of the option before it, see SetValueOptions
+    static bool Contains(const std::vector<std::string> &names, const std::string &name) {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    }
+    // True if this argument is the value of the option before it, see SetOptions
     bool IsOptionValue(size_t idxArg) const {
         return (idxArg < isValue.size()) && isValue[idxArg];
     }
@@ -391,6 +471,10 @@ protected:
 #if defined(__cpp_lib_to_chars)
         // Use real from_chars
         auto r = std::from_chars(first, last, out);
+        // The whole string must be a number, not just the start of it
+        if ((r.ec == std::errc{}) && (r.ptr != last)) {
+            return std::errc::invalid_argument;
+        }
         return r.ec;
 #else
         // Fallback: use strtol / strtod depending on T
@@ -398,16 +482,21 @@ protected:
             errno = 0;
             char* end;
             long long v = std::strtoll(first, &end, 10);
-            if (errno != 0 || end != last)
+            if (errno != 0 || first == last || end != last) {
                 return std::errc::invalid_argument;
+            }
+            if (!std::in_range<T>(v)) {
+                return std::errc::result_out_of_range;
+            }
             out = static_cast<T>(v);
             return {};
         } else if constexpr (std::is_floating_point_v<T>) {
             errno = 0;
             char* end;
             double v = std::strtod(first, &end);
-            if (errno != 0 || end != last)
+            if (errno != 0 || first == last || end != last) {
                 return std::errc::invalid_argument;
+            }
             out = static_cast<T>(v);
             return {};
         }
@@ -416,7 +505,11 @@ protected:
 private:
     std::span<const char *> args;
     std::string stoparg= {};
-    std::vector<bool> isValue;      // per argument, empty unless SetValueOptions is used
+    // These are empty unless SetOptions is used
+    std::vector<std::string> ownedArgs;
+    std::vector<const char *> ownedArgPointers;     // to 'ownedArgs', this is what 'args' refers to
+    std::vector<bool> isValue;                      // per argument
+    std::vector<std::string> inputs;
     std::unordered_map<std::string, int> paramargs;
 };
 

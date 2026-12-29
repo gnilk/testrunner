@@ -128,7 +128,7 @@ user-side knob for the V1 assert macro — we no longer define it in any target.
 
 ### IPC between processes
 
-When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. The child only knows the flags it is given: a flag which affects how a test executes must be added to `Config::ToSubProcessArguments` (next to `FromArguments`), otherwise it is ignored in fork mode. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. Each child has its own FIFO; the parent polls all of them in one loop and decodes a message once it is complete (`IPCFrameBuffer`). A child that exits normally without delivering its summary is reported as incomplete (`[no results]`, exit code 1). A test can be reported by several children (module dependencies): `ResultSummary::AddResult` identifies it by library + symbol, counts it once and keeps a failure over a pass. `test_main`/`test_exit` run in the parent and in every child; a child reports them only when they fail. The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
+When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. The child only knows the flags it is given: a flag which affects how a test executes must be added to `Config::ToSubProcessArguments` (next to `FromArguments`), otherwise it is ignored in fork mode. Every flag must also be in the `SetOptions` list at the top of `FromArguments`, anything else on the command line is rejected. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. Each child has its own FIFO; the parent polls all of them in one loop and decodes a message once it is complete (`IPCFrameBuffer`). A child that exits normally without delivering its summary is reported as incomplete (`[no results]`, exit code 1). A test can be reported by several children (module dependencies): `ResultSummary::AddResult` identifies it by library + symbol, counts it once and keeps a failure over a pass. `test_main`/`test_exit` run in the parent and in every child; a child reports them only when they fail. The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
 
 ### ResponseProxy and ITesting
 
@@ -203,7 +203,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 164 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 170 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -225,4 +225,6 @@ are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `dep
 `fix/hook-severity` added 3: 2 in `forkresults` (`libtrun_fixture_hooks`) and `resultdecision_mostsevere`;
 including `exception` it was 164/14.
 `fix/module-depends-outside-main` added 2 in `forkresults` (`libtrun_fixture_moduledeps`); including
-`exception` it is 166/14.)
+`exception` it was 166/14.
+`fix/argument-validation` added 6: 5 in `config` and `forkresults_badarguments`; including `exception` it is
+172/14.)
