@@ -35,6 +35,9 @@ DLL_EXPORT int test_forkresults_exitcode(ITesting *t);
 DLL_EXPORT int test_forkresults_exitcodenotests(ITesting *t);
 DLL_EXPORT int test_forkresults_exitcodelist(ITesting *t);
 DLL_EXPORT int test_forkresults_exceptions(ITesting *t);
+DLL_EXPORT int test_forkresults_threads(ITesting *t);
+DLL_EXPORT int test_forkresults_threadstop(ITesting *t);
+DLL_EXPORT int test_forkresults_threadv1(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -288,6 +291,40 @@ DLL_EXPORT int test_forkresults_exceptions(ITesting *t) {
         TR_ASSERT(t, Contains(output, "MESSAGE: std"));
         TR_ASSERT(t, Contains(output, "MESSAGE: nested"));
         TR_ASSERT(t, Contains(output, "unknown exception"));
+    }
+    return kTR_Pass;
+}
+
+// ITesting is used from threads created by the test case
+DLL_EXPORT int test_forkresults_threads(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " -m threads " + FixturePath("threads"));
+        TR_ASSERT(t, HasCounts(output, 5, 3));
+        TR_ASSERT(t, HasExitCode(output, 1));
+        TR_ASSERT(t, Contains(output, "MESSAGE: error"));
+        // result, errors, recorded details
+        TR_ASSERT(t, Contains(output, " sec, 1, 800, 800\n"));
+    }
+    return kTR_Pass;
+}
+
+// Fatal and Abort can't terminate such a thread, but they still stop the module
+DLL_EXPORT int test_forkresults_threadstop(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const auto &module : {"threadfatal", "threadabort"}) {
+            auto output = RunTrun("", options + " -m " + module + " " + FixturePath("threads"));
+            TR_ASSERT(t, HasCounts(output, 2, 1));
+            TR_ASSERT(t, HasExitCode(output, 1));
+        }
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_threadv1(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " " + FixturePath("threadsv1"));
+        TR_ASSERT(t, HasCounts(output, 3, 1));
+        TR_ASSERT(t, HasExitCode(output, 1));
     }
     return kTR_Pass;
 }

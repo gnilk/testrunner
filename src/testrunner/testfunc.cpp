@@ -118,8 +118,11 @@ TestResult::Ref TestFunc::Execute(IDynLibrary::Ref dynlib, const CBPrePostHook &
     auto &proxy = currentModule->GetTestResponseProxy();
     proxy.Begin(symbolName, moduleName);
 
-    auto &executor = TestFuncExecutorFactory::Create(dynlib);
-    testReturnCode = executor.Execute(this, cbPreHook, cbPostHook);
+    {
+        TestRunner::ExecutionScope executionScope;
+        auto &executor = TestFuncExecutorFactory::Create(dynlib);
+        testReturnCode = executor.Execute(this, cbPreHook, cbPostHook);
+    }
 
     proxy.End();
     CreateTestResult(proxy);

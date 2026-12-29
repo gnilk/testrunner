@@ -6,7 +6,7 @@
  Descr   : implements C/C++ calling convention wrappers for test reponses
 
  Proxy between flat-c callback functions and test execution handling.
- Only one proxy per thread. Test must be executed in that thread as well (for now)
+ One proxy per module. The test case may also use it from threads it has created.
 
  Part of testrunner
  BSD3 License!
@@ -38,6 +38,7 @@
 #include <stdlib.h> // malloc
 
 #include <map>
+#include <memory>
 #include <string>
 
 using namespace trun;
@@ -75,6 +76,7 @@ static void int_tcov_begincov(const char *symbol);
 // Setup the test response proxy before a test is invoked
 //
 void TestResponseProxy::Begin(const std::string &use_symbolName, const std::string &use_moduleName) {
+    std::lock_guard<std::mutex> guard(lock);
     symbolName = use_symbolName;
     moduleName = use_moduleName;
     errorCount = 0;
@@ -95,6 +97,7 @@ void TestResponseProxy::Begin(const std::string &use_symbolName, const std::stri
 //
 //
 void TestResponseProxy::End() {
+    std::lock_guard<std::mutex> guard(lock);
     tElapsed = timer.Sample();
     pLogger = nullptr;
 }
@@ -148,11 +151,13 @@ kTestResult TestResponseProxy::Result() {
 }
 
 void TestResponseProxy::SetExceptionError(const std::string &exception) {
+    std::lock_guard<std::mutex> guard(lock);
     exceptionThrown = true;
     exceptionString = exception;
 }
 
 void TestResponseProxy::SetForciblyTerminated(const char *reason) {
+    std::lock_guard<std::mutex> guard(lock);
     // NOTE: deliberately does NOT set exceptionThrown - a forced abort-unwind is our own
     // control flow, not an escaped user exception. The severity is already in 'testResult'.
     forciblyTerminated = true;
@@ -163,13 +168,22 @@ void TestResponseProxy::SetForciblyTerminated(const char *reason) {
 
 // ITesting mirror
 void TestResponseProxy::Debug(int line, const char *file, std::string message) {
-    pLogger->Debug("%s:%d:%s", file, line, message.c_str());
+    std::lock_guard<std::mutex> guard(lock);
+    if (pLogger != nullptr) {
+        pLogger->Debug("%s:%d:%s", file, line, message.c_str());
+    }
 }
 void TestResponseProxy::Info(int line, const char *file, std::string message) {
-    pLogger->Info("%s:%d:%s", file, line, message.c_str());
+    std::lock_guard<std::mutex> guard(lock);
+    if (pLogger != nullptr) {
+        pLogger->Info("%s:%d:%s", file, line, message.c_str());
+    }
 }
 void TestResponseProxy::Warning(int line, const char *file, std::string message) {
-    pLogger->Warning("%s:%d:%s", file, line, message.c_str());
+    std::lock_guard<std::mutex> guard(lock);
+    if (pLogger != nullptr) {
+        pLogger->Warning("%s:%d:%s", file, line, message.c_str());
+    }
 }
 
 //
@@ -177,59 +191,39 @@ void TestResponseProxy::Warning(int line, const char *file, std::string message)
 // pthreads (--pthreads) or on Windows..
 //
 void TestResponseProxy::Error(int line, const char *file, std::string message) {
-    pLogger->Error("%s:%d\t'%s'", file, line, message.c_str());
-
-    printf("*** GENERAL ERROR: %s:%d\t'%s'\n", file, line, message.c_str());
-    this->errorCount++;
-    if (testResult < kTestResult_TestFail) {
-        testResult = kTestResult_TestFail;
-    }
     // Record the detail into the assert list like Fatal/Abort/AssertError do, so an
     // Error-only failure carries a file/line/message for the reporters (and across the
     // fork boundary - IPCTestResults marshals the list when it is non-empty, gated on
     // TestResult::Asserts() == AssertError::NumErrors()). kAssert_Error is the same class
     // AssertError uses; both mean "test failed, proceed to next".
-    assertError.Add(AssertError::kAssert_Error, line, file, message);
+    if (!RecordFailure(kTestResult_TestFail, errorCount, AssertError::kAssert_Error, line, file, message)) {
+        return;
+    }
     // Error is the soft one: under V2 it flags and continues; it only force-terminates
     // in forced mode (V1 / --allow-thread-exit).
     TerminateThreadIfNeeded(false);
 }
 
 void TestResponseProxy::Fatal(int line, const char *file, std::string message) {
-    pLogger->Debug("%s:%d:\t'%s'", file, line, message.c_str());
-
-    printf("*** FATAL ERROR: %s:%d\t'%s'\n", file, line, message.c_str());
-    this->errorCount++;
-    if (testResult < kTestResult_ModuleFail) {
-        testResult = kTestResult_ModuleFail;
+    if (!RecordFailure(kTestResult_ModuleFail, errorCount, AssertError::kAssert_Fatal, line, file, message)) {
+        return;
     }
-    assertError.Add(AssertError::kAssert_Fatal, line, file, message);
     // Fatal means "stop this module" - always terminate the current test.
     TerminateThreadIfNeeded(true);
 }
 
 void TestResponseProxy::Abort(int line, const char *file, std::string message) {
-    pLogger->Debug("Abort Error: %s:%d\t'%s'", file, line, message.c_str());
-
-    printf("*** ABORT ERROR: %s:%d\t'%s'\n", file, line, message.c_str());
-    this->errorCount++;
-    if (testResult < kTestResult_AllFail) {
-        testResult = kTestResult_AllFail;
+    if (!RecordFailure(kTestResult_AllFail, errorCount, AssertError::kAssert_Abort, line, file, message)) {
+        return;
     }
-    assertError.Add(AssertError::kAssert_Abort, line, file, message);
     // Abort means "stop execution" - always terminate the current test.
     TerminateThreadIfNeeded(true);
 }
 
 kTRContinueMode TestResponseProxy::AssertError(const char *exp, const char *file, const int line) {
-    pLogger->Debug("Assert Error: %s:%d\t'%s'", file, line, exp);
-    printf("*** ASSERT ERROR: %s:%d\t'%s'\n", file, line, exp);
-
-    this->assertCount++;
-    if (testResult < kTestResult_TestFail) {
-        testResult = kTestResult_TestFail;
+    if (!RecordFailure(kTestResult_TestFail, assertCount, AssertError::kAssert_Error, line, file, exp)) {
+        return kTRContinueMode::kTRLeave;
     }
-    assertError.Add(AssertError::kAssert_Error, line, file, exp);
     if (Config::Instance().continueOnAssert) {
         return kTRContinueMode::kTRContinue;
     }
@@ -237,6 +231,41 @@ kTRContinueMode TestResponseProxy::AssertError(const char *exp, const char *file
     // --allow-thread-exit force-terminate here.
     TerminateThreadIfNeeded(false);
     return kTRContinueMode::kTRLeave;
+}
+
+bool TestResponseProxy::RecordFailure(kTestResult severity, int &counter, trun::AssertError::kAssertClass assertClass, int line, const char *file, const std::string &message) {
+    std::lock_guard<std::mutex> guard(lock);
+    // From a thread which has outlived its test case, the result has already been reported
+    if (pLogger == nullptr) {
+        printf("*** IGNORED, the test case has already finished: %s:%d\t'%s'\n", file, line, message.c_str());
+        return false;
+    }
+
+    switch (assertClass) {
+        case trun::AssertError::kAssert_Fatal :
+            printf("*** FATAL ERROR: %s:%d\t'%s'\n", file, line, message.c_str());
+            break;
+        case trun::AssertError::kAssert_Abort :
+            printf("*** ABORT ERROR: %s:%d\t'%s'\n", file, line, message.c_str());
+            break;
+        default :
+            printf("*** %s ERROR: %s:%d\t'%s'\n", (&counter == &assertCount) ? "ASSERT" : "GENERAL", file, line, message.c_str());
+            break;
+    }
+    pLogger->Debug("%s:%d\t'%s'", file, line, message.c_str());
+
+    counter++;
+    if (testResult < severity) {
+        testResult = severity;
+    }
+    assertError.Add(assertClass, line, file, message);
+
+    // Fatal/Abort can't unwind this thread, so the test case goes on and returns normally. Flag it here,
+    // otherwise the return code decides and 'stop the module' / 'stop execution' is lost.
+    if (!IsTestCaseThread() && (severity > kTestResult_TestFail)) {
+        forciblyTerminated = true;
+    }
+    return true;
 }
 
 // Terminates the running test thread when required.
@@ -253,6 +282,11 @@ void TestResponseProxy::TerminateThreadIfNeeded(bool alwaysTerminate) {
     if (!alwaysTerminate && !forcedMode) {
         return;
     }
+    // Nobody catches the exception in a thread created by the test case, it would take down the whole process.
+    // The failure is recorded, the thread has to return by itself.
+    if (!IsTestCaseThread()) {
+        return;
+    }
     #ifdef TRUN_HAVE_EXCEPTIONS
         throw TestAbortException{"aborted - better reason required"};
     #else
@@ -265,23 +299,30 @@ void TestResponseProxy::TerminateThreadIfNeeded(bool alwaysTerminate) {
 
 }
 
+// The runner sets the current module for the threads it creates
+bool TestResponseProxy::IsTestCaseThread() {
+    return (TestRunner::GetCurrentTestModule() != nullptr);
+}
 
 void TestResponseProxy::SetPreCaseCallback(const CBPrePostHook &cbPreCase) {
-    auto testModule = TestRunner::GetCurrentTestModule();
+    std::lock_guard<std::mutex> guard(lock);
+    auto testModule = TestRunner::GetCallingTestModule();
     if (testModule != nullptr) {
         testModule->cbPreHook = cbPreCase;
     }
 }
 
 void TestResponseProxy::SetPostCaseCallback(const CBPrePostHook &cbPostCase) {
-    auto testModule = TestRunner::GetCurrentTestModule();
+    std::lock_guard<std::mutex> guard(lock);
+    auto testModule = TestRunner::GetCallingTestModule();
     if (testModule != nullptr) {
         testModule->cbPostHook = cbPostCase;
     }
 }
 
 void TestResponseProxy::CaseDepends(const char *caseName, const char *dependencyList) {
-    auto testModule = TestRunner::GetCurrentTestModule();
+    std::lock_guard<std::mutex> guard(lock);
+    auto testModule = TestRunner::GetCallingTestModule();
     if (testModule != nullptr) {
         testModule->AddDependencyForCase(caseName, dependencyList);
     }
@@ -289,33 +330,35 @@ void TestResponseProxy::CaseDepends(const char *caseName, const char *dependency
 
 // FIXME: Implement
 void TestResponseProxy::ModuleDepends(const char *modName, const char *dependencyList) {
-    auto ptrRunner = TestRunner::GetCurrentRunner();
-
+    std::lock_guard<std::mutex> guard(lock);
+    auto ptrRunner = TestRunner::GetCallingRunner();
 
     if (ptrRunner == nullptr) {
-        pLogger->Error("No test runner!");
+        gnilk::Logger::GetLogger("TestResponseProxy")->Error("No test runner!");
         return;
     }
     ptrRunner->AddDependenciesForModule(modName, dependencyList);
 }
 
 void TestResponseProxy::QueryInterface(uint32_t interface_id, void **outPtr) {
+    // Not the member, it is only valid while a test case executes
+    auto queryLogger = gnilk::Logger::GetLogger("TestResponseProxy");
     if (outPtr == nullptr) {
-        pLogger->Error("QueryInterface, outPtr is null");
+        queryLogger->Error("QueryInterface, outPtr is null");
     }
 
     switch(interface_id) {
         case ITestingConfig_IFace_ID :
-            pLogger->Debug("QueryInterface, interface_id = %d, returning TRUN_IConfig", interface_id);
+            queryLogger->Debug("QueryInterface, interface_id = %d, returning TRUN_IConfig", interface_id);
             *outPtr = (void *)GetTRConfigInterface();
             break;
         case ITestingCoverage_IFace_ID :
-            pLogger->Debug("QueryInterface, interface_id = %d, returning TRUN_ICoverage", interface_id);
+            queryLogger->Debug("QueryInterface, interface_id = %d, returning TRUN_ICoverage", interface_id);
             *outPtr = (void *)GetTRCoverageInterface();
             break;
         default :
             *outPtr = nullptr;
-            pLogger->Debug("QueryInterface, invalid interface id (%d)", interface_id);
+            queryLogger->Debug("QueryInterface, invalid interface id (%d)", interface_id);
             break;
     }
 
@@ -419,6 +462,19 @@ ITestingV2 *TestResponseProxy::GetTRTestInterfaceV2() {
     vsnprintf(newstr, szbuf, format, values);	                \
     va_end(	values);											\
 
+// The proxy for the test case which the calling thread belongs to.
+// Keeps the module alive during the call, the thread can outlive both its test case and the module.
+static std::shared_ptr<TestResponseProxy> GetCallingProxy() {
+    auto testModule = TestRunner::GetCallingTestModule();
+    if (testModule != nullptr) {
+        return {testModule, &testModule->GetTestResponseProxy()};
+    }
+    // Between test cases. This one is never executing, so it ignores (and tells about) anything reported.
+    // Never destroyed on purpose, a detached thread can still be running when the process exits.
+    static auto &idleProxy = *new std::shared_ptr<TestResponseProxy>(std::make_shared<TestResponseProxy>());
+    return idleProxy;
+}
+
 static bool IsMsgSizeOk(uint32_t szbuf) {
     if (szbuf > Config::Instance().responseMsgByteLimit) {
         auto pLogger = gnilk::Logger::GetLogger("TestResponseProxy");
@@ -431,35 +487,35 @@ static bool IsMsgSizeOk(uint32_t szbuf) {
 
 static void int_trp_debug(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Debug(line, file, std::string(newstr));
+    GetCallingProxy()->Debug(line, file, std::string(newstr));
 }
 static void int_trp_info(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Info(line, file, std::string(newstr));
+    GetCallingProxy()->Info(line, file, std::string(newstr));
 }
 static void int_trp_warning(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Warning(line, file, std::string(newstr));
+    GetCallingProxy()->Warning(line, file, std::string(newstr));
 }
 static void int_trp_error(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Error(line, file, std::string(newstr));
+    GetCallingProxy()->Error(line, file, std::string(newstr));
 }
 static void int_trp_fatal(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Fatal(line, file, std::string(newstr));
+    GetCallingProxy()->Fatal(line, file, std::string(newstr));
 }
 static void int_trp_abort(int line, const char *file, const char *format, ...) {
     CREATE_REPORT_STRING()
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().Abort(line, file, std::string(newstr));
+    GetCallingProxy()->Abort(line, file, std::string(newstr));
 }
 static void int_trp_assert_error(const char *exp, const char *file, int line) {
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().AssertError(exp, file, line);
+    GetCallingProxy()->AssertError(exp, file, line);
 }
 
 static kTRContinueMode int_trp_assert_error_v2(int line, const char *file, const char *exp) {
     // Just swizzle the arguments back to the old interface..
-    return TestRunner::GetCurrentTestModule()->GetTestResponseProxy().AssertError(exp, file, line);
+    return GetCallingProxy()->AssertError(exp, file, line);
 }
 
 
@@ -468,22 +524,22 @@ static kTRContinueMode int_trp_assert_error_v2(int line, const char *file, const
 static void int_trp_hook_precase_v2(TRUN_PRE_POST_HOOK_DELEGATE_V2 cbPreCase) {
     CBPrePostHook hook;
     hook.cbHookV2 = cbPreCase;
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().SetPreCaseCallback(hook);
+    GetCallingProxy()->SetPreCaseCallback(hook);
 }
 static void int_trp_hook_postcase_v2(TRUN_PRE_POST_HOOK_DELEGATE_V2 cbPostCase) {
     CBPrePostHook hook;
     hook.cbHookV2 = cbPostCase;
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().SetPostCaseCallback(hook);
+    GetCallingProxy()->SetPostCaseCallback(hook);
 }
 
 static void int_trp_casedepend(const char *caseName, const char *dependencyList) {
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().CaseDepends(caseName, dependencyList);
+    GetCallingProxy()->CaseDepends(caseName, dependencyList);
 }
 static void int_trp_moduledepend(const char *moduleName, const char *dependencyList) {
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().ModuleDepends(moduleName, dependencyList);
+    GetCallingProxy()->ModuleDepends(moduleName, dependencyList);
 }
 static void int_trp_query_interface(uint32_t interface_id, void **outPtr) {
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().QueryInterface(interface_id, outPtr);
+    GetCallingProxy()->QueryInterface(interface_id, outPtr);
 }
 
 //
@@ -492,12 +548,12 @@ static void int_trp_query_interface(uint32_t interface_id, void **outPtr) {
 static void int_trp_hook_precase_v1(TRUN_PRE_POST_HOOK_DELEGATE_V1 cbPreCase) {
     CBPrePostHook hook;
     hook.cbHookV1 = cbPreCase;
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().SetPreCaseCallback(hook);
+    GetCallingProxy()->SetPreCaseCallback(hook);
 }
 static void int_trp_hook_postcase_v1(TRUN_PRE_POST_HOOK_DELEGATE_V1 cbPostCase) {
     CBPrePostHook hook;
     hook.cbHookV1 = cbPostCase;
-    TestRunner::GetCurrentTestModule()->GetTestResponseProxy().SetPostCaseCallback(hook);
+    GetCallingProxy()->SetPostCaseCallback(hook);
 }
 
 

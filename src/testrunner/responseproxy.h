@@ -2,6 +2,7 @@
 #include "platform.h"
 
 
+#include <mutex>
 #include <string>
 #include "../shared/testlibversion.h"
 #include "testinterface_internal.h"
@@ -74,13 +75,19 @@ namespace trun {
     private:
         static ITestingConfig *GetTRConfigInterface();
         static ITestingCoverage *GetTRCoverageInterface();
+        // Returns false if there is no test case to record it for
+        bool RecordFailure(kTestResult severity, int &counter, trun::AssertError::kAssertClass assertClass, int line, const char *file, const std::string &message);
         void TerminateThreadIfNeeded(bool alwaysTerminate);
+        static bool IsTestCaseThread();
 
         // Helpers to fetch interface of the correct version
         static ITestingV1 *GetTRTestInterfaceV1();
         static ITestingV2 *GetTRTestInterfaceV2();
 
     private:
+        // A test case can report from several threads. Everything below is protected by this between
+        // 'Begin' and 'End', nothing is recorded outside of that.
+        std::mutex lock;
         // NOTE: All of these must be cleared during 'begin' - this is a terrible design decision...
         Timer timer;
         double tElapsed;

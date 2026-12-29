@@ -13,6 +13,7 @@
 #include "../config.h"
 #include "../responseproxy.h"
 #include <string>
+#include <thread>
 
 using namespace trun;
 
@@ -24,6 +25,7 @@ extern "C" {
     DLL_EXPORT int test_resultdecision_discard(ITesting *t);
     DLL_EXPORT int test_resultdecision_checkifcontinue(ITesting *t);
     DLL_EXPORT int test_resultdecision_errordetail(ITesting *t);
+    DLL_EXPORT int test_resultdecision_afterend(ITesting *t);
 }
 
 // module main - nothing to set up
@@ -153,5 +155,28 @@ DLL_EXPORT int test_resultdecision_errordetail(ITesting *t) {
     TR_ASSERT(t, item.file == std::string("dummyfile.cpp"));
     TR_ASSERT(t, item.message == std::string("boom"));
 
+    return kTR_Pass;
+}
+
+//
+// A thread which outlives its test case can still report, the result is already created by then.
+//
+DLL_EXPORT int test_resultdecision_afterend(ITesting *t) {
+    TestResponseProxy proxy;
+    proxy.Begin("symbol", "module");
+    proxy.End();
+
+    std::thread thread([&proxy]() {
+        proxy.Info(__LINE__, __FILE__, "late");
+        proxy.Error(__LINE__, __FILE__, "late");
+        proxy.Fatal(__LINE__, __FILE__, "late");
+        proxy.AssertError("late", __FILE__, __LINE__);
+    });
+    thread.join();
+
+    TR_ASSERT(t, proxy.Result() == kTestResult_Pass);
+    TR_ASSERT(t, proxy.Errors() == 0);
+    TR_ASSERT(t, proxy.Asserts() == 0);
+    TR_ASSERT(t, !proxy.GetAssertError().IsValid());
     return kTR_Pass;
 }

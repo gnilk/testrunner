@@ -343,6 +343,15 @@ struct ITesting {
 };
 ```
 
+## Threads in test cases
+`ITesting` (and `TR_ASSERT`) can be used from threads created by the test case. Failures are recorded for the test case
+being executed, so join the threads before returning from it. Anything reported later is either ignored (and printed as
+`IGNORED`) or ends up on the next test case.
+
+The runner can't stop a thread it hasn't created. `Fatal` and `Abort` still stop the module / the execution, but only
+once the test case has returned; the thread calling them continues, so return from it. The same goes for `TR_ASSERT` with
+the V1 interface and for `--allow-thread-exit`.
+
 ## Assert Macro
 There is an assert macro (TR_ASSERT) which works like a regular assert but is testinterface aware.
 Use it like:
@@ -885,6 +894,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
 - An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
+- Using `ITesting` from a thread created by a test case crashed the runner, see [Threads in test cases](#threads-in-test-cases)
 ## v4.0.0
 - AI Cleanup release
 - New MCU variant with dedicated zero allocation engine (API compatible with V1/2/3)

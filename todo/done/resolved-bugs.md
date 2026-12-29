@@ -227,3 +227,11 @@ real: #1, #2, #3.
   symbols there is none, so it indexed one past the last frame and `std::out_of_range` left the exception handler.
   Now the exception is reported without a location in that case. Still open: cpptrace resolves no symbols at all on
   macOS (seen with a Debug build), so the location and function names are missing there.
+
+### ITesting - calls from a thread created by the test case crashed (audit 2026-12-22, finding 7)
+
+- ✅ RESOLVED (`fix/itesting-foreign-thread`, 2026-12-29) — the current module is `thread_local`, so it was null in such
+  a thread. It now falls back to the executing test case (`TestRunner::ExecutionScope`) and `TestResponseProxy` is
+  protected by a mutex. `Fatal`/`Abort`/V1 asserts don't throw in a thread the runner didn't create (nobody catches it);
+  the severity is recorded and the thread continues. Late reports are ignored with a message, or recorded for the next
+  test case if that has started - can't be told apart.

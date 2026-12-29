@@ -38,6 +38,7 @@
 #include <string>
 #include <thread>
 #include <iostream>
+#include <mutex>
 
 #include "../shared/dynlib.h"
 #include "../shared/strutil.h"
@@ -59,6 +60,10 @@ struct ThreadContext {
 
 static thread_local ThreadContext threadContext;
 
+// The test case being executed, process wide. For threads created by the test case, they don't have a context.
+static std::mutex executingContextLock;
+static ThreadContext executingContext;
+
 //
 // Static helper for accessing the ThreadContext
 //
@@ -73,6 +78,36 @@ void TestRunner::SetCurrentTestModule(TestModule::Ref currentTestModule) {
 }
 void TestRunner::SetCurrentTestRunner(TestRunner *currentTestRunner) {
     threadContext.currentTestRunner = currentTestRunner;
+}
+
+TestModule::Ref TestRunner::GetCallingTestModule() {
+    if (threadContext.currentTestModule != nullptr) {
+        return threadContext.currentTestModule;
+    }
+    std::lock_guard<std::mutex> lock(executingContextLock);
+    return executingContext.currentTestModule;
+}
+
+TestRunner *TestRunner::GetCallingRunner() {
+    if (threadContext.currentTestRunner != nullptr) {
+        return threadContext.currentTestRunner;
+    }
+    std::lock_guard<std::mutex> lock(executingContextLock);
+    return executingContext.currentTestRunner;
+}
+
+// Restores the previous one when done, a test case can execute another one (the internal tests do)
+TestRunner::ExecutionScope::ExecutionScope() {
+    std::lock_guard<std::mutex> lock(executingContextLock);
+    previousTestModule = executingContext.currentTestModule;
+    previousTestRunner = executingContext.currentTestRunner;
+    executingContext = threadContext;
+}
+
+TestRunner::ExecutionScope::~ExecutionScope() {
+    std::lock_guard<std::mutex> lock(executingContextLock);
+    executingContext.currentTestModule = previousTestModule;
+    executingContext.currentTestRunner = previousTestRunner;
 }
 
 //

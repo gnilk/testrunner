@@ -134,6 +134,11 @@ When module execution is parallel (`kParallel`, the CLI default), the main `trun
 
 `TestResponseProxy` (`src/testrunner/responseproxy.h`) is the concrete implementation of the `ITesting` C interface that is handed to test cases at runtime. It receives calls to `Error`, `Fatal`, `Abort`, `AssertError`, `SetPreCaseCallback`, `CaseDepends`, `ModuleDepends`, and `QueryInterface`, and routes them back to the runner.
 
+It can be called from any thread. Threads created by the runner have a `thread_local` current module; a thread
+created by a test case has none and gets the module of the executing test case (`TestRunner::ExecutionScope`,
+`GetCallingTestModule`). The runner never terminates such a thread: `Fatal`/`Abort`/V1 asserts are recorded with
+their severity and return. Reports arriving after the test case finished are printed as `IGNORED`.
+
 ### Versioning of testinterface
 
 The public `testinterface.h` uses `__attribute__((weak))` symbols to detect which version a compiled test library was built against. V1 used value-based callbacks; V2 requires pre/post callbacks to return `kTR_xxx` result codes. Windows does not support `weak` symbols so must always use V1.
@@ -198,7 +203,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 155 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 159 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -214,4 +219,6 @@ are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `dep
 `fix/forward-flags-to-subprocess` added 8: 6 in `forkresults` (`libtrun_fixture_flags`) and 2 in `config`.
 `fix/filter-value-as-flags` added 4: 3 in `config` and `forkresults_dashfilter`.
 `feature/exit-codes` added 3 in `forkresults`.
-`fix/exception-crash` added `forkresults_exceptions`; with the `exception` module included it is 157/14.)
+`fix/exception-crash` added `forkresults_exceptions`; with the `exception` module included it was 157/14.
+`fix/itesting-foreign-thread` added 4: 3 in `forkresults` (`libtrun_fixture_threads/threadsv1`) and
+`resultdecision_afterend`; including `exception` it is 161/14.)

@@ -31,6 +31,22 @@ namespace trun {
         static void SetCurrentTestRunner(TestRunner *currentTestRunner);
         static TestModule::Ref GetCurrentTestModule();
         static TestRunner *GetCurrentRunner();
+        // As above, but a thread created by a test case gets the module/runner of the test case being
+        // executed. Returns nullptr in such a thread if there is no test case executing.
+        static TestModule::Ref GetCallingTestModule();
+        static TestRunner *GetCallingRunner();
+
+        // Declares the current module/runner to be executing a test case, for as long as this exists
+        class ExecutionScope {
+        public:
+            ExecutionScope();
+            ~ExecutionScope();
+            ExecutionScope(const ExecutionScope &) = delete;
+            ExecutionScope &operator=(const ExecutionScope &) = delete;
+        private:
+            TestModule::Ref previousTestModule = nullptr;
+            TestRunner *previousTestRunner = nullptr;
+        };
         static TestFunc::Ref CreateTestFunc(const std::string &sym);
 
     private:
