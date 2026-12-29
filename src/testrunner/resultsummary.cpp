@@ -96,16 +96,6 @@ void ResultSummary::PrintSummary() {
     reportInstance->Begin();
     reportInstance->PrintReport();
     reportInstance->End();
-
-    // Modules the runner could not finish are not part of the structured report
-    // (their tests produced no results); surface them as a separate section so
-    // they don't silently vanish from the counts.
-    if (!incompleteModules.empty()) {
-        printf("Modules incomplete: %zu\n", incompleteModules.size());
-        for (auto &[name, reason] : incompleteModules) {
-            printf("  %s [%s]\n", name.c_str(), reason.c_str());
-        }
-    }
 }
 
 void ResultSummary::ListReportingModules() {

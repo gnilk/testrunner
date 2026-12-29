@@ -18,6 +18,7 @@ void ResultsReportJSONExtensive::End() {
 void ResultsReportJSONExtensive::PrintReport() {
     ResultsReportJSON::PrintSummary();
     DumpNewStruct();
+    PrintIncompleteModules();
 }
 
 

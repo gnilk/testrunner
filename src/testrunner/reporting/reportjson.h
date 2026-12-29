@@ -20,6 +20,7 @@ namespace trun {
         void PrintSummary();
         void PrintFailures(const std::vector<TestResult::Ref> &results);
         void PrintPasses(const std::vector<TestResult::Ref> &results);
+        void PrintIncompleteModules();
     protected:
         void PrintTestResult(const TestResult::Ref result);
         void PrintAssertError(const TestResult::Ref result);

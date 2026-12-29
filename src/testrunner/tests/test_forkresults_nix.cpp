@@ -4,6 +4,7 @@
 // Like the 'module' tests this must be executed from the build directory.
 //
 #include <algorithm>
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,7 @@ DLL_EXPORT int test_moduletimeout_sequential(ITesting *t);
 DLL_EXPORT int test_moduletimeout_module(ITesting *t);
 DLL_EXPORT int test_moduletimeout_globals(ITesting *t);
 DLL_EXPORT int test_moduletimeout_silent(ITesting *t);
+DLL_EXPORT int test_incompletejson(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -69,6 +71,7 @@ static std::string RunTrun(const std::string &environment, const std::string &ar
 static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning);
 static std::string RunTimeoutFixture(const std::string &hang, const std::string &options);
 static std::string RunScript(const std::string &script);
+static std::string RemoveWhitespace(const std::string &text);
 static std::string FixturePath(const std::string &name);
 static std::string LibraryPath(const std::string &path);
 static std::string ExecutedTests(const std::string &options);
@@ -581,6 +584,21 @@ DLL_EXPORT int test_moduletimeout_silent(ITesting *t) {
     return kTR_Pass;
 }
 
+// An incomplete module is part of the JSON and nothing must follow after it
+DLL_EXPORT int test_incompletejson(ITesting *t) {
+    for (const std::string report : {"json", "jsonext"}) {
+        for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+            const std::string arguments = "-s -R " + report + " " + options + " --module-timeout 1 -m ";
+            auto output = RemoveWhitespace(RunTimeoutFixture("", arguments + "hang"));
+            TR_ASSERT(t, Contains(output, R"(],"IncompleteModules":[{"Name":"hang","Reason":"timedout"}]}EXIT=2)"));
+
+            output = RemoveWhitespace(RunTimeoutFixture("", arguments + "first"));
+            TR_ASSERT(t, Contains(output, R"(],"IncompleteModules":[]}EXIT=0)"));
+        }
+    }
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -646,6 +664,12 @@ static std::string RunScript(const std::string &script) {
         return {};
     }
     return collector.data;
+}
+
+static std::string RemoveWhitespace(const std::string &text) {
+    std::string result = text;
+    std::erase_if(result, [](unsigned char c) { return std::isspace(c) != 0; });
+    return result;
 }
 
 static std::string FixturePath(const std::string &name) {

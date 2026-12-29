@@ -17,6 +17,7 @@ namespace trun {
         void PrintSummary();
         void PrintFailures(const std::vector<TestResult::Ref> &results);
         void PrintPasses(const std::vector<TestResult::Ref> &results);
+        void PrintIncompleteModules();
     };
 }
 #endif //TESTRUNNER_REPORTCONSOLE_H

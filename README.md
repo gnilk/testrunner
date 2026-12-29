@@ -514,6 +514,9 @@ Three can be many reasons why you would like to reject testing. In this specific
 Specifying `--sequential` turns off parallel execution of modules. If you debug your code through the test-runner it is necessary to switch off parallel execution
 as the main trun instance just acts as a coordinator for executing other instances running the specific tests and thus won't be able to trap your debugger properly.
 
+It is meant for debugging, not for the daily run. If your tests need it (they share a file, a port, a database or depend on each
+other) consider rewriting them. Sequential execution is slow, and a slow test suite is one nobody runs before pushing a change.
+
 # Your Code
 In your dynamic library export the test cases (following the pattern) you would like to expose. Compile your library and execute the runner on it.
 See `src/exshared/exshared.cpp` for details.
@@ -789,11 +792,17 @@ Example output:
       "DurationSec": 0.000000,
       "IsAssertValid": false
     }
+  ],
+  "IncompleteModules": [
+    { "Name": "network", "Reason": "timed out" }
   ]
 }
 ```
 
 <b>Note:</b> Passes are only reported IF you include it in the summary (`-S`).
+
+`IncompleteModules` lists the modules which never finished, like after a crash or a time out. It is always there and normally
+empty. If not, tests are missing in the report and `TestsFailed` can be zero.
 
 # Test Coverage
 > **Status: beta.** `tcov` is usable day-to-day and verified on macOS and Linux; the CLI and the
@@ -918,6 +927,8 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - `--module-timeout` is supported with `--sequential`, but only if given - otherwise it would end your debug session. A stuck test
   can't be stopped without a subprocess, so `trun` prints the results so far and exits with code 2. The same goes for
   `test_main` and `test_exit` in both modes
+- The JSON reports include the modules which never finished (`IncompleteModules`). This was printed as text after the JSON, so it
+  couldn't be parsed, and was missing in the file when using `-O`
 - Waiting for a module in fork mode used a lot of CPU time, about a quarter of a core per running module
 - Programs started by a test are stopped as well when a module times out or the run is aborted or interrupted. They are left
   alone if the module finishes normally

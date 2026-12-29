@@ -30,6 +30,7 @@ void ResultsReportJSON::PrintReport() {
     if (Config::Instance().printPassSummary) {
         PrintPasses(ResultSummary::Instance().Results());
     }
+    PrintIncompleteModules();
 }
 
 void ResultsReportJSON::PrintSummary() {
@@ -97,6 +98,24 @@ void ResultsReportJSON::PrintPasses(const std::vector<TestResult::Ref> &results)
     Write("]");
 
     bHadSuccess = true;
+}
+
+// Always the last item. The tests of these modules have not delivered any results.
+void ResultsReportJSON::PrintIncompleteModules() {
+    WriteNoIndent(",\n");
+    WriteLine(R"("IncompleteModules":[)");
+    PushIndent();
+    bool bNeedComma = false;
+    for (const auto &[name, reason] : ResultSummary::Instance().incompleteModules) {
+        if (bNeedComma) {
+            WriteNoIndent(",\n");
+        }
+        Write(R"({ "Name" : "%s", "Reason" : "%s" })", EscapeString(name).c_str(), EscapeString(reason).c_str());
+        bNeedComma = true;
+    }
+    PopIndent();
+    WriteLine("");
+    Write("]");
 }
 
 void ResultsReportJSON::PrintTestResult(const TestResult::Ref result) {

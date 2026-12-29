@@ -26,6 +26,7 @@ void ResultsReportConsole::PrintReport() {
     if (Config::Instance().printPassSummary) {
         PrintPasses(ResultSummary::Instance().Results());
     }
+    PrintIncompleteModules();
 }
 
 
@@ -84,5 +85,17 @@ void ResultsReportConsole::PrintPasses(const std::vector<TestResult::Ref> &resul
             }
             fprintf(fout, "  [P--]: %s\n",r->SymbolName().c_str());
         }
+    }
+}
+
+// The tests of these have not delivered any results, without this they would just be missing
+void ResultsReportConsole::PrintIncompleteModules() {
+    const auto &incompleteModules = ResultSummary::Instance().incompleteModules;
+    if (incompleteModules.empty()) {
+        return;
+    }
+    fprintf(fout, "Modules incomplete: %zu\n", incompleteModules.size());
+    for (const auto &[name, reason] : incompleteModules) {
+        fprintf(fout, "  %s [%s]\n", name.c_str(), reason.c_str());
     }
 }

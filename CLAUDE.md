@@ -198,7 +198,7 @@ The `trun` can run it's own unit-tests, run the full suite with (or `run_test_su
 ```shell
    trun lib/libtrun_utests.dylib
 ```
-Nothing must fail, exit code 0, and the same result with `--sequential` (2026-12-29: 165 executed). CI runs it on Linux.
+Nothing must fail, exit code 0, and the same result with `--sequential` (2026-12-29: 166 executed). CI runs it on Linux.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 
