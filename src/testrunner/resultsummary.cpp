@@ -150,6 +150,29 @@ void ResultSummary::AddIncompleteModule(const std::string &name, const std::stri
     incompleteModules.emplace_back(name, reason);
 }
 
+int ResultSummary::ExitCode() const {
+    if (!incompleteModules.empty()) {
+        return EXIT_CODE_UNRELIABLE;
+    }
+    if (testsFailed > 0) {
+        return EXIT_CODE_TESTS_FAILED;
+    }
+    // Last, a failing global main is a failure and also the reason for not having executed anything
+    if (!HasExecutedTests()) {
+        return EXIT_CODE_UNRELIABLE;
+    }
+    return EXIT_CODE_OK;
+}
+
+bool ResultSummary::HasExecutedTests() const {
+    for (const auto &func : testFunctions) {
+        if (!func->IsGlobalMain() && !func->IsGlobalExit()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Really dislike CPP for 'simple' stuff (add <value>, esi)
 //
 template<typename TTo, typename TFrom>

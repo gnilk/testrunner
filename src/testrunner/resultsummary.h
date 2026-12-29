@@ -12,6 +12,12 @@
 namespace trun {
     class ResultSummary {
     public:
+        // Exit codes for the process. Not the number of failed tests; just the lowest 8 bits reach the
+        // caller, 256 failures would be a success.
+        static constexpr int EXIT_CODE_OK = 0;
+        static constexpr int EXIT_CODE_TESTS_FAILED = 1;
+        static constexpr int EXIT_CODE_UNRELIABLE = 2;      // crash, time out, bad arguments, nothing executed..
+    public:
         static ResultSummary &Instance();
         void PrintSummary();
 
@@ -21,6 +27,10 @@ namespace trun {
         // reported a result. Reason is a short tag like "timed out" / "crashed".
         void AddIncompleteModule(const std::string &name, const std::string &reason);
         void ListReportingModules();
+        // The outcome of the run as one of the exit codes above
+        int ExitCode() const;
+        // True if anything but the global main/exit has been executed
+        bool HasExecutedTests() const;
 
         const std::vector<TestResult::Ref> &Results() const {
             return results;

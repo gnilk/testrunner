@@ -613,6 +613,18 @@ Input should be a directory or list of dylib's to be tested, default is current 
 Module and test case list can use wild cards, like: -m encode -t json*
 ```
 
+## Exit codes
+| Code | Meaning |
+|---|---|
+| 0 | Everything that was executed passed (also for `-lx`, `--help` and `--version`) |
+| 1 | The run completed but one or more tests failed |
+| 2 | The result can't be trusted: a module crashed, timed out or didn't report any results, invalid arguments, no library found or no tests executed (`test_main` / `test_exit` don't count) |
+
+If both 1 and 2 apply the exit code is 2. The number of failed tests is in the report.
+
+<b>Note:</b> Up to and including v4.0.0 failed tests gave exit code 0. A script which reads the report (like `-R json`) after
+a run with failed tests must now accept exit code 1, for instance: `trun -R json -O result.json . || [ $? -eq 1 ]`
+
 ## Examples
 Be silent (`-s`) and continue even if a library fails `(-c)` or a global case fails (`-C`), test only cases in library `shared`.
 
@@ -864,6 +876,14 @@ Coverage is more of a dev-tool than a `generate coverage for this project` tool.
 It is very helpful when you are writing unit-tests and want to see exactly which lines are being hit and not.
 
 # Version history
+## Unreleased
+- <b>Changed exit codes</b>: 1 if tests failed (was 0), 2 if the result can't be trusted (was 1, or 0 if nothing was executed), see [Exit codes](#exit-codes)
+- Failures which were not reported:
+  - Large results in fork mode
+  - Tests with the same name in several libraries (like `test_main`)
+  - Test cases executed as a dependency
+- `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
+- A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
 ## v4.0.0
 - AI Cleanup release
 - New MCU variant with dedicated zero allocation engine (API compatible with V1/2/3)

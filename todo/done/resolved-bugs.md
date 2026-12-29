@@ -212,3 +212,11 @@ real: #1, #2, #3.
 - ✅ RESOLVED (`fix/filter-value-as-flags`, 2026-12-29) — `-t '-,!exit'` was also read as `-x` (don't execute),
   so nothing ran and trun exited 0. `ArgParser::SetValueOptions` declares which options take a value and
   those values are never treated as options. Opt-in: used by trun, tcov is unchanged.
+
+### CLI - exit code 0 for failed tests and when nothing ran (audit 2026-12-22, finding 11)
+
+- ✅ RESOLVED (`feature/exit-codes`, 2026-12-29) — exit codes are now 0 (all passed), 1 (tests failed) and 2 (the
+  result can't be trusted: incomplete modules, bad arguments, no library, no tests). Default, no flag. Not the number
+  of failed tests as only 8 bits reach the caller. This replaces the earlier decision to exit 0 for failed tests, made
+  for CI jobs reading the JSON report; those must accept exit code 1. Bad option values which are not detected yet
+  (finding 10) still don't affect the exit code.

@@ -31,6 +31,9 @@ DLL_EXPORT int test_forkresults_discardreturn(ITesting *t);
 DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t);
 DLL_EXPORT int test_forkresults_verbose(ITesting *t);
 DLL_EXPORT int test_forkresults_dashfilter(ITesting *t);
+DLL_EXPORT int test_forkresults_exitcode(ITesting *t);
+DLL_EXPORT int test_forkresults_exitcodenotests(ITesting *t);
+DLL_EXPORT int test_forkresults_exitcodelist(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -39,6 +42,7 @@ static std::string RunCaseDepsFixture(const std::string &result, const std::stri
 static std::string RunFlagsFixture(const std::string &options);
 static std::string RunTrun(const std::string &environment, const std::string &arguments);
 static std::string FixturePath(const std::string &name);
+static bool HasExitCode(const std::string &output, int exitCode);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
 static bool Contains(const std::string &output, const std::string &text);
 
@@ -62,7 +66,7 @@ DLL_EXPORT int test_forkresults_concurrent(ITesting *t) {
     auto output = RunFixture("--max-concurrency 4 -m 'big*'");
     TR_ASSERT(t, Contains(output, "Tests Executed: 400\n"));
     TR_ASSERT(t, Contains(output, "Tests Failed..: 400\n"));
-    TR_ASSERT(t, Contains(output, "EXIT=0\n"));
+    TR_ASSERT(t, Contains(output, "EXIT=1\n"));
     return kTR_Pass;
 }
 
@@ -71,7 +75,7 @@ DLL_EXPORT int test_forkresults_missing(ITesting *t) {
     auto output = RunFixture("-m silent");
     TR_ASSERT(t, Contains(output, "Modules incomplete: 1\n"));
     TR_ASSERT(t, Contains(output, "silent [no results]\n"));
-    TR_ASSERT(t, Contains(output, "EXIT=1\n"));
+    TR_ASSERT(t, Contains(output, "EXIT=2\n"));
     return kTR_Pass;
 }
 
@@ -80,7 +84,7 @@ DLL_EXPORT int test_forkresults_nomatch(ITesting *t) {
     auto output = RunFixture("-m manypass -t nosuchcase");
     TR_ASSERT(t, Contains(output, "no tests executed (check filters)"));
     TR_ASSERT(t, !Contains(output, "Modules incomplete"));
-    TR_ASSERT(t, Contains(output, "EXIT=0\n"));
+    TR_ASSERT(t, Contains(output, "EXIT=2\n"));
     return kTR_Pass;
 }
 
@@ -243,6 +247,37 @@ DLL_EXPORT int test_forkresults_dashfilter(ITesting *t) {
     return kTR_Pass;
 }
 
+// 0 - all passed, 1 - tests failed, 2 - the result can't be trusted
+DLL_EXPORT int test_forkresults_exitcode(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasExitCode(RunCaseDepsFixture("pass", options), 0));
+        TR_ASSERT(t, HasExitCode(RunCaseDepsFixture("fail", options), 1));
+        TR_ASSERT(t, HasExitCode(RunCaseDepsFixture("failall", options), 1));
+        TR_ASSERT(t, HasExitCode(RunDedupFixtures("main", options, "12"), 1));
+    }
+    // Failed tests and a module without results
+    TR_ASSERT(t, HasExitCode(RunFixture("-m biga,silent"), 2));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_exitcodenotests(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasExitCode(RunFixture(options + " -m nosuchmodule"), 2));
+        TR_ASSERT(t, HasExitCode(RunTrun("", options + " nosuchlibrary"), 2));
+        // This library has a test_main and test_exit, they are executed but don't count as tests
+        TR_ASSERT(t, HasExitCode(RunDedupFixtures("nowhere", options + " -m nosuchmodule", "1"), 2));
+    }
+    return kTR_Pass;
+}
+
+// Not executing anything is what was asked for
+DLL_EXPORT int test_forkresults_exitcodelist(ITesting *t) {
+    TR_ASSERT(t, HasExitCode(RunFixture("-lx"), 0));
+    TR_ASSERT(t, HasExitCode(RunFixture("--help"), 0));
+    TR_ASSERT(t, HasExitCode(RunFixture("--version"), 0));
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -293,6 +328,10 @@ static std::string FixturePath(const std::string &name) {
 #else
     return "fixtures/libtrun_fixture_" + name + ".so";
 #endif
+}
+
+static bool HasExitCode(const std::string &output, int exitCode) {
+    return Contains(output, "EXIT=" + std::to_string(exitCode) + "\n");
 }
 
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed) {

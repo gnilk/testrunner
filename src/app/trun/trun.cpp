@@ -82,6 +82,7 @@ gnilk::ILogger *pLogger = nullptr;
 
 static bool isLibraryFound = false;
 static void PrintSummaryIfNeeded();
+static int GetExitCode();
 
 static void PrintVersion() {
     printf("TestRunner v%s\n",Config::Instance().version.c_str());
@@ -163,7 +164,7 @@ static bool ParseArguments(int argc, const char **argv) {
         exit(0);
     }
     if (res == Config::FromArgRes::kError) {
-        exit(1);
+        exit(ResultSummary::EXIT_CODE_UNRELIABLE);
     }
 
     // Remove from 'ParseArguments'
@@ -218,7 +219,7 @@ static void ScanLibraries(std::vector<std::string> &inputs) {
             IDynLibrary::Ref scanner = GetLibraryLoader();
             if (scanner == nullptr) {
                 pLogger->Error("No library loader/scanner - unsupported platform?");
-                exit(1);
+                exit(ResultSummary::EXIT_CODE_UNRELIABLE);
             }
 
             auto res = scanner->Scan(x);
@@ -313,7 +314,7 @@ int main(int argc, const char **argv) {
 #else
         if (freopen("/dev/null", "w+", stdout) == nullptr) {
             fprintf(stderr, "ERR: Unable to open /dev/null\n");
-            return -1;
+            return ResultSummary::EXIT_CODE_UNRELIABLE;
         }
 #endif
     }
@@ -350,7 +351,7 @@ int main(int argc, const char **argv) {
         if (dup2(saveStdout, STDOUT_FILENO) < 0) {
             fprintf(stderr, "Unable to restore stdout: %d\n", errno);
             librariesToTest.clear();
-            return 0;
+            return ResultSummary::EXIT_CODE_UNRELIABLE;
         }
     }
 
@@ -364,10 +365,7 @@ int main(int argc, const char **argv) {
     // Would not have been required if the App would have been contained in a class...  anyway...
     librariesToTest.clear();
 
-    // Non-zero exit when the runner couldn't finish work (a module timed out or
-    // crashed). Ordinary test-assertion failures still exit 0 - that path feeds
-    // the JSON-consumed CI workflow and must not change.
-    return ResultSummary::Instance().incompleteModules.empty() ? 0 : 1;
+    return GetExitCode();
 }
 
 static void PrintSummaryIfNeeded() {
@@ -386,6 +384,12 @@ static void PrintSummaryIfNeeded() {
     // Modules which never reported must show up even if they were the only ones.
     if ((ResultSummary::Instance().testsExecuted > 0) || !ResultSummary::Instance().incompleteModules.empty()) {
         ResultSummary::Instance().PrintSummary();
+        // Neither a failure nor a lost module explains why there are no tests, so it must be the filters.
+        // On stderr as the report can be JSON on stdout.
+        const bool isExplained = (ResultSummary::Instance().testsFailed > 0) || !ResultSummary::Instance().incompleteModules.empty();
+        if (!Config::Instance().isSubProcess && !isExplained && !ResultSummary::Instance().HasExecutedTests()) {
+            fprintf(stderr, "No tests executed except for the global main/exit (check filters)\n");
+        }
     } else {
         // This should be made available in the report - in case we are running headless we want this in the JSON
         // output...
@@ -395,6 +399,20 @@ static void PrintSummaryIfNeeded() {
             printf("Testable modules/functions found but no tests executed (check filters)\n");
         }
     }
+}
 
-
+static int GetExitCode() {
+    // A subprocess delivers its results over IPC. The exit code only says that it finished, on Windows the
+    // parent takes anything but zero for a crash.
+    if (Config::Instance().isSubProcess) {
+        return ResultSummary::EXIT_CODE_OK;
+    }
+    if (!isLibraryFound) {
+        return ResultSummary::EXIT_CODE_UNRELIABLE;
+    }
+    // Just listing the tests
+    if (!Config::Instance().executeTests) {
+        return ResultSummary::EXIT_CODE_OK;
+    }
+    return ResultSummary::Instance().ExitCode();
 }
