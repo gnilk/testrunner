@@ -255,3 +255,10 @@ real: #1, #2, #3.
   options before anything is parsed (replaces `SetValueOptions`). Unknown options, missing values and invalid or out of
   range numbers give exit code 2 and nothing is executed. `-vm mod` works and inputs can be placed anywhere. Opt-in:
   tcov doesn't use it, only the stricter number parsing is shared.
+
+### Fork mode - spin-wait for the module subprocess (audit 2026-12-22, robustness)
+
+- ✅ RESOLVED (`fix/process-spin-wait`, 2026-12-29) — `SpawnAndLoop` polled with a zero timeout. It now waits for output or
+  exit: the parent closes its write end so it sees the pipe being closed, then blocks in `waitpid`. Falls back to a 10 ms
+  interval if a background process keeps the pipe open. The pipes are `CLOEXEC`. Windows waits on the process handle
+  between reads (compiled in CI only, not executed). Still open: a timeout kills the module but not what it has started.

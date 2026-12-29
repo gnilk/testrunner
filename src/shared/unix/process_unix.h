@@ -47,17 +47,21 @@ namespace trun
         bool SetNonBlocking();
         bool Duplicate();
         bool SpawnAndLoop(std::string command, std::list<std::string> &arguments, ProcessCallbackBase *callback);
-        int ConsumePipes(ProcessCallbackBase *callback);
-        bool IsFinished();
+        // Waits for output (or the pipes being closed), returns the number of bytes read
+        int ConsumePipes(ProcessCallbackBase *callback, int timeoutMs);
+        bool ArePipesOpen() const;
+        bool IsFinished(bool waitForExit);
 
         bool Kill();
         bool CreatePipe(int *pipe);
         bool SetNonBlockingPipe(int *pipe);
         void ClosePipe(int *pipe);
+        void CloseDescriptor(int &fd);
 
     protected:
-        int pipe_stdout[2] = {};
-        int pipe_stderr[2] = {};
+        // -1 when closed
+        int pipe_stdout[2] = {-1, -1};
+        int pipe_stderr[2] = {-1, -1};
 
         ProcessExitStatus exitStatus = ProcessExitStatus::kUnknown;
 

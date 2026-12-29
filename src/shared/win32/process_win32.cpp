@@ -22,6 +22,9 @@
 
 using namespace trun;
 
+// How long to wait before checking for more output
+static constexpr DWORD POLL_INTERVAL_MS = 10;
+
 ProcessImpl::ProcessImpl() {
 
 }
@@ -131,7 +134,11 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
     gnilk::Logger::GetLogger("ProcessImpl")->Debug("Spawn ok, entering monitoring loop");
     callback->OnProcessStarted();
     while (!IsFinished()) {
-        ConsumePipes(callback);
+        // Anonymous pipes can't be waited for. Wait for the process instead if there is nothing to read, that
+        // returns at once when it exits.
+        if (ConsumePipes(callback) == 0) {
+            WaitForSingleObject(procInfo.hProcess, POLL_INTERVAL_MS);
+        }
     }
     // Consume what ever is left after the process exited. Deliberately NOT another
     // ConsumePipes()-style Peek-then-Read: PeekNamedPipe's "bytes available" count

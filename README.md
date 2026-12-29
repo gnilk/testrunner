@@ -904,6 +904,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds
 - `Fatal`/`Abort` in a pre/post hook only failed the test case, they now stop the module/execution
 - `ModuleDepends` outside of `test_main` was silently ignored, it is now a failure
+- Waiting for a module in fork mode used a lot of CPU time, about a quarter of a core per running module
 - An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
 - Using `ITesting` from a thread created by a test case crashed the runner, see [Threads in test cases](#threads-in-test-cases)
 ## v4.0.0
