@@ -12,11 +12,6 @@ extern "C" {
     DLL_EXPORT int test_prepost(ITesting *t);
     DLL_EXPORT int test_prepost_dummy(ITesting *t);
     DLL_EXPORT int test_prepost_exit(ITesting *t);
-
-    DLL_EXPORT int test_abortall(ITesting *t);
-    DLL_EXPORT int test_abortall_dummy(ITesting *t);
-    DLL_EXPORT int test_abortall_exit(ITesting *t);
-
 }
 
 using namespace trun;
@@ -102,14 +97,4 @@ DLL_EXPORT int test_prepost_exit(ITesting *t) {
     TR_ASSERT(t, was_pre_called);
     TR_ASSERT(t, was_post_called);
     return kTR_Pass;
-}
-
-DLL_EXPORT int test_abortall(ITesting *t) {
-        return kTR_Pass;
-}
-DLL_EXPORT int test_abortall_dummy(ITesting *t) {
-        return kTR_FailAll;
-}
-DLL_EXPORT int test_abortall_exit(ITesting *t) {
-        return kTR_Pass;
 }

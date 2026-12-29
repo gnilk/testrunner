@@ -282,5 +282,5 @@ real: #1, #2, #3.
 
 - ✅ RESOLVED (`feature/green-test-suite`, 2026-12-29) — 9 moved to `libtrun_fixture_failures`, checked by
   `forkresults_failures`. `ifv2_assert` was a duplicate of `assert_single`, removed. `ifv1` was V1 code in a V2 library, now executed from `libtrv1_utest`. `tfunc_exec` required a
-  non-threaded mode which doesn't exist any longer, repaired. CI runs the whole suite. `abortall` and `exception` are still
-  excluded. Found on the way: `Fatal`/`Abort` in a test case was reported as `(post-hook)`.
+  non-threaded mode which doesn't exist any longer, repaired. CI runs the whole suite. `abortall` and
+  `exception` followed (`feature/suite-without-filter`), no filter is needed. Found on the way: `Fatal`/`Abort` in a test case was reported as `(post-hook)`.

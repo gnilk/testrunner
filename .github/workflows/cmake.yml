@@ -56,9 +56,8 @@ jobs:
     - name: Runner unit tests
       working-directory: ${{github.workspace}}/build
       # trun exits non-zero if a test fails, so this gates the build. Tests which fail on purpose are in
-      # the fixture libraries, the forkresults module runs a nested trun on those. The two excluded
-      # modules fail on purpose as well.
-      run: ./trun -m '!abortall,!exception' lib/libtrun_utests.so
+      # the fixture libraries, the forkresults module runs a nested trun on those.
+      run: ./trun lib/libtrun_utests.so
 
     - name: Coverage-engine unit tests (tcov_utests - pure logic, no lldb-server)
       working-directory: ${{github.workspace}}/build

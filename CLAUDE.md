@@ -194,17 +194,11 @@ The TODO follows a pattern I used since many years, items are marked/prefixed as
 Sometimes the notation `[!]` is used, this denotes a deprecation items and normally with an explanation
 
 ## Running unit-tests
-The `trun` can run it's own unit-tests. However, be aware that some tests may break full execution and should
-perhaps only be executed when exactly those scenarios are tested.
-I would suggest avoiding the following modules.
-* abortall, various execution abort tests
-* exception, throws on purpose (one intentional fail); doesn't break the execution any longer
-
-Run the full test-suite with (or `run_test_suite.sh`):
+The `trun` can run it's own unit-tests, run the full suite with (or `run_test_suite.sh`):
 ```shell
-   trun -m '!abortall,!exception' lib/libtrun_utests.dylib
+   trun lib/libtrun_utests.dylib
 ```
-Nothing must fail, exit code 0, and the same result with `--sequential` (2026-12-29: 160 executed). CI runs it on Linux.
+Nothing must fail, exit code 0, and the same result with `--sequential` (2026-12-29: 161 executed). CI runs it on Linux.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 

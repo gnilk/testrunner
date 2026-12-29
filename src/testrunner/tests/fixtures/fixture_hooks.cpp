@@ -1,6 +1,6 @@
 //
 // Fixture for test_forkresults_nix.cpp - NOT part of trun_utests.
-// Severity of failures around the pre/post hooks. For each module but 'zlast' 2 are executed (module main
+// Failures which stop the module or everything, mostly around the pre/post hooks. Unless noted 2 are executed (module main
 // and case 'a') and 1 fails; case 'b' must never be executed.
 // Modules are executed in name order, 'zlast' comes after all the others.
 //
@@ -27,6 +27,11 @@ DLL_EXPORT int test_hookmilder_b(ITesting *t);
 DLL_EXPORT int test_swallowed(ITesting *t);
 DLL_EXPORT int test_swallowed_a(ITesting *t);
 DLL_EXPORT int test_swallowed_b(ITesting *t);
+// No hooks, the return code stops everything but the module exit is still executed: 3 executed
+DLL_EXPORT int test_abortall(ITesting *t);
+DLL_EXPORT int test_abortall_a(ITesting *t);
+DLL_EXPORT int test_abortall_b(ITesting *t);
+DLL_EXPORT int test_abortall_exit(ITesting *t);
 // 2 executed, both pass
 DLL_EXPORT int test_zlast(ITesting *t);
 DLL_EXPORT int test_zlast_a(ITesting *t);
@@ -90,6 +95,11 @@ DLL_EXPORT int test_swallowed_a(ITesting *t) {
     return kTR_Pass;
 }
 DLL_EXPORT int test_swallowed_b(ITesting *) { return kTR_Pass; }
+
+DLL_EXPORT int test_abortall(ITesting *) { return kTR_Pass; }
+DLL_EXPORT int test_abortall_a(ITesting *) { return kTR_FailAll; }
+DLL_EXPORT int test_abortall_b(ITesting *) { return kTR_Pass; }
+DLL_EXPORT int test_abortall_exit(ITesting *) { return kTR_Pass; }
 
 DLL_EXPORT int test_zlast(ITesting *) { return kTR_Pass; }
 DLL_EXPORT int test_zlast_a(ITesting *) { return kTR_Pass; }

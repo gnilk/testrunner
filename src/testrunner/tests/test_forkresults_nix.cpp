@@ -41,6 +41,7 @@ DLL_EXPORT int test_forkresults_threadstop(ITesting *t);
 DLL_EXPORT int test_forkresults_threadv1(ITesting *t);
 DLL_EXPORT int test_forkresults_hookstopmodule(ITesting *t);
 DLL_EXPORT int test_forkresults_hookstopall(ITesting *t);
+DLL_EXPORT int test_forkresults_abortall(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledeps(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t);
 DLL_EXPORT int test_forkresults_badarguments(ITesting *t);
@@ -368,6 +369,18 @@ DLL_EXPORT int test_forkresults_hookstopall(ITesting *t) {
             TR_ASSERT(t, HasCounts(output, 2, 1));
             TR_ASSERT(t, HasExitCode(output, 1));
         }
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_abortall(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " -m abortall,zlast " + FixturePath("hooks"));
+        TR_ASSERT(t, HasFailure(output, "[tmA]: test_abortall_a", ""));
+        TR_ASSERT(t, HasCounts(output, 3, 1));
+        TR_ASSERT(t, HasExitCode(output, 1));
+        TR_ASSERT(t, Contains(output, "test_abortall_exit"));
+        TR_ASSERT(t, !Contains(output, "test_zlast"));
     }
     return kTR_Pass;
 }
