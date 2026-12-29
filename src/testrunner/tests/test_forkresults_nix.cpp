@@ -46,6 +46,7 @@ DLL_EXPORT int test_forkresults_abortall(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledeps(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t);
 DLL_EXPORT int test_forkresults_badarguments(ITesting *t);
+DLL_EXPORT int test_forkresults_help(ITesting *t);
 DLL_EXPORT int test_forkresults_killtimeout(ITesting *t);
 DLL_EXPORT int test_forkresults_killabort(ITesting *t);
 DLL_EXPORT int test_forkresults_killsignal(ITesting *t);
@@ -430,6 +431,16 @@ DLL_EXPORT int test_forkresults_badarguments(ITesting *t) {
     return kTR_Pass;
 }
 
+// The flags which are easy to forget when a new one is added
+DLL_EXPORT int test_forkresults_help(ITesting *t) {
+    auto output = RunTrun("", "--help");
+    TR_ASSERT(t, HasExitCode(output, 0));
+    for (const char letter : std::string("vldSDGgsrcCxROmt")) {
+        TR_ASSERT(t, Contains(output, std::string("\n  -") + letter + "  "));
+    }
+    return kTR_Pass;
+}
+
 // A program started by a test case must not survive when its module is killed
 DLL_EXPORT int test_forkresults_killtimeout(ITesting *t) {
     auto output = RunProcTreeFixture("--module-timeout 1 -m hang", "");
@@ -495,6 +506,8 @@ DLL_EXPORT int test_forkresults_failures(ITesting *t) {
         TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_single", "true==false"));
         TR_ASSERT(t, HasFailure(output, "[Tma]: test_assert_multiple", "1==2"));
         TR_ASSERT(t, HasFailure(output, "[tma]: test_badreturn_negative", ""));
+        TR_ASSERT(t, Contains(output, "=== INVALID RETURN CODE (-1) for "));
+        TR_ASSERT(t, Contains(output, "test_badreturn_negative\n\n"));
         TR_ASSERT(t, HasFailure(output, "[Tma]: test_prefail_dummy (pre-hook)", "fixture_failures.cpp"));
         TR_ASSERT(t, HasFailure(output, "[Tma]: test_postfail_dummy (post-hook)", "fixture_failures.cpp"));
         TR_ASSERT(t, HasFailure(output, "[tMa]: test_abortmod_dummy", ""));

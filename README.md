@@ -284,7 +284,7 @@ The runner executes tests in the following order:
 2. module functions
    - module main (test_module)
    - any other module function (test_module_XYZ)
-   - module exit (test_module_exit)
+   - module exit (test_module_exit), both can be disabled via -g
 3. test_exit, always executed last (also disabled via -G)
 
 The order of module functions can be controlled via the `-m` switch. Default is to test all modules (`-m -`) but it is possible to change the order like: `-m shared,-` this will first test the module `shared` before proceeding with all other modules.
@@ -295,6 +295,21 @@ In fork mode the modules are started in this order but several are running at th
 
 Exclude with `!`, this wins regardless of where it is in the list: `-m '!slow'` is everything except `slow`, `-t 'read*,!readbig'`
 is every case starting with `read` except `readbig`.
+
+### test_main and test_exit in fork mode
+`test_main` and `test_exit` are executed **once per process, not once per run**. In fork mode (the default) every module has a
+process of its own which starts from scratch, it does not inherit anything set up by another process. Testing three modules
+executes `test_main` four times: once by `trun` itself, before any module is started, and once for each module. The same goes
+for `test_exit`, which `trun` itself executes when all modules are done. With `--sequential` there is just one process and they are
+executed once.
+
+They are made for what a process needs: initialize the library, configure logging, declare dependencies. Be careful with anything
+which is shared between processes, like a directory with a fixed name, a port or a database:
+- The modules run at the same time. The `test_exit` of the first one to finish must not remove what the others are using
+- Use something unique for each process, like a temporary directory with the process id in the name
+- If it must be shared, creating it has to work if it is already there - and leave the removal to whatever starts `trun`
+
+This is the same model as for `go test`, where `TestMain` is executed once per package.
 
 ## Pass/Fail distinction
 Each test case should return `kTR_Pass` if no error occurred. It is possible to discard the return code (`-r`) and the test runner will deduce the result based on interface calls.
@@ -611,7 +626,8 @@ Options:
   -d  Dump configuration before starting
   -S  Include success pass in summary when done (default: off)
   -D  Linux Only - disable RTLD_DEEPBIND
-  -G  Skip global main (default: off)
+  -G  Skip global main and exit (default: off)
+  -g  Skip module main and exit (default: off)
   -s  Silent, surpress messages from test cases (default: off)
   -r  Discard return from test case (default: off)
   -c  Continue on module failure - kTR_FailModule - (default: off)
@@ -930,6 +946,10 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - The JSON reports include the modules which never finished (`IncompleteModules`). This was printed as text after the JSON, so it
   couldn't be parsed, and was missing in the file when using `-O`
 - `trun` could hang at random, the logger (`gnklog`) missed a message and waited for it forever
+- `-g` was missing in `--help`
+- An invalid return code from a test case is printed as is, used to be an internal number
+- `QueryInterface` crashed without anywhere to put the result
+- Other users on the same machine could access the results sent from a module process
 - Waiting for a module in fork mode used a lot of CPU time, about a quarter of a core per running module
 - Programs started by a test are stopped as well when a module times out or the run is aborted or interrupted. They are left
   alone if the module finishes normally

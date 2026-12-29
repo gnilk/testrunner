@@ -153,7 +153,6 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     Config::Instance().testGlobalMain = !argParser.IsPresent("-G");
 
     if (argParser.IsPresent("-s")) {
-        Config::Instance().testLogFilter = true;
         Config::Instance().suppressProgressMsg = true;
     }
     Config::Instance().verbose = argParser.CountPresence("-v","--verbose");
@@ -276,7 +275,6 @@ void Config::Dump() {
     printf("  TestMain...: %s\n", mainFuncName.c_str());
     printf("  Test Module Globals: %s\n", testModuleGlobals ? "yes" : "no");
     printf("  Test Main Global: %s\n", testGlobalMain?"yes":"no");
-    printf("  TestCase Log Filter: %s\n", testLogFilter?"yes":"no");
     printf("  Response Message Size Limit: %" PRIu32 "\n", responseMsgByteLimit);
     printf("  Skip rest on library failure: %s\n", skipOnModuleFail?"yes":"no");
     printf("  Stop on full failure: %s\n", stopOnAllFail?"yes":"no");

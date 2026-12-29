@@ -122,7 +122,8 @@ static void Help() {
     printf("  -d  Dump configuration before starting\n");
     printf("  -S  Include success pass in summary when done (default: off)\n");
     printf("  -D  Linux Only - disable RTLD_DEEPBIND\n");
-    printf("  -G  Skip global main (default: off)\n");
+    printf("  -G  Skip global main and exit (default: off)\n");
+    printf("  -g  Skip module main and exit (default: off)\n");
     printf("  -s  Silent, surpress messages from test cases (default: off)\n");
     printf("  -r  Discard return from test case (default: off)\n");
     printf("  -c  Continue on module failure - kTR_FailModule - (default: off)\n");

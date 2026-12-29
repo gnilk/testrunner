@@ -296,3 +296,8 @@ real: #1, #2, #3.
 
 - ✅ RESOLVED (2026-12-29) — `gnklog` could lose the notification of its sink thread, `Logger::Consume()` then waited forever.
   About 1 of 264 runs: a random `[timed out]` for a module, or a hang of `trun` itself. Fixed in gnklog `ec71b40`.
+
+### Nits and documentation (audit 2026-12-22, nits + D1)
+
+- ✅ RESOLVED (`fix/audit-nits`, 2026-12-29) — `QueryInterface` with a null pointer, the printed invalid return code, `-g` in
+  `--help`, the unused `testLogFilter`, permissions of the FIFO (0600). README: `test_main`/`test_exit` are per process.

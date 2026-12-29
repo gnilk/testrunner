@@ -337,5 +337,8 @@ DLL_EXPORT int test_config_queryinterface(ITesting *t) {
     TRUN_ConfigItem unknown = {};
     runnerConfig->Get("no_such_item", &unknown);
     TR_ASSERT(t, !unknown.isValid);
+
+    // Nowhere to put the result, must not crash
+    t->QueryInterface(ITestingConfig_IFace_ID, nullptr);
     return kTR_Pass;
 }

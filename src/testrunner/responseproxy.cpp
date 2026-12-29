@@ -343,6 +343,7 @@ void TestResponseProxy::QueryInterface(uint32_t interface_id, void **outPtr) {
     auto queryLogger = gnilk::Logger::GetLogger("TestResponseProxy");
     if (outPtr == nullptr) {
         queryLogger->Error("QueryInterface, outPtr is null");
+        return;
     }
 
     switch(interface_id) {

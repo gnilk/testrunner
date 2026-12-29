@@ -28,3 +28,12 @@ dedicated doc if a cluster grows around any of them.
 - **Windows no-exceptions `TerminateThread(GetCurrentThread(), 0)` unwinding gap**
   (`responseproxy.cpp`, non-default build). Forced thread termination without stack unwinding; only
   the `TRUN_HAVE_EXCEPTIONS` build (the default) unwinds cleanly via the thrown `TestAbortException`.
+
+### Left from the audit (2026-12-22)
+
+- **`ITestingConfig` is half finished** (C1, C2): `List` returns one empty item and `Get` knows two keys. Suggested is a key to
+  tell the parent from a module process, for `test_main`/`test_exit`. Deferred by decision.
+- **`test_mod__case` and `test_mod_case` have the same case name** (`CreateTestFunc`, `split` drops empty fields). Both are
+  executed and reported by symbol, but `-t` can't tell them apart.
+- **Pipes are inherited by other module processes** which are started at the same time (`process_unix.cpp`, no `O_CLOEXEC`).
+- **Windows, never executed:** `ReadFile` without an `OVERLAPPED` on an overlapped handle (`IPCPipeWin.cpp`).

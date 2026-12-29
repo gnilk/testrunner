@@ -188,7 +188,7 @@ void TestFunc::PrintTestResult() {
     if (testResult->Result() != kTestResult_Pass) {
         if (testResult->Result() == kTestResult_InvalidReturnCode) {
 
-            printf("=== INVALID RETURN CODE (%d) for %s", testResult->Result(), testResult->SymbolName().c_str());
+            printf("=== INVALID RETURN CODE (%d) for %s\n", testReturnCode, testResult->SymbolName().c_str());
         } else {
             //std::string failState = testResult->FailState() == TestResult::kFailState::PreHook?"pre-hook"
             if (testResult->FailState() == TestResult::kFailState::Main) {

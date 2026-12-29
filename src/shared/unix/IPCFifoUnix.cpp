@@ -39,7 +39,8 @@ bool IPCFifoUnix::Open() {
 
     // Create the fifo. mkfifo returns 0 on success (it makes a filesystem object, not a file
     // descriptor) - the only real descriptor is rwfd, opened in ConnectTo below.
-    if (mkfifo(fifoname.c_str(), 0666) < 0) {
+    // Just for us, any other user could otherwise read or write test results.
+    if (mkfifo(fifoname.c_str(), 0600) < 0) {
         perror("IPCFifoUnix::Open, mkfifo");
         return false;
     }

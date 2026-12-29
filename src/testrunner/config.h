@@ -73,7 +73,6 @@ namespace trun {
         bool stopOnAllFail = true;
         bool testModuleGlobals = true;
         bool testGlobalMain = true;
-        bool testLogFilter = false;
         bool suppressProgressMsg = false;
 
         // Test cases always run in their own thread (isolation + mid-body termination).
