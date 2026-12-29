@@ -894,6 +894,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds
+- `Fatal`/`Abort` in a pre/post hook only failed the test case, they now stop the module/execution
 - An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
 - Using `ITesting` from a thread created by a test case crashed the runner, see [Threads in test cases](#threads-in-test-cases)
 ## v4.0.0

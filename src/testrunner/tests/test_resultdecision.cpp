@@ -26,6 +26,7 @@ extern "C" {
     DLL_EXPORT int test_resultdecision_checkifcontinue(ITesting *t);
     DLL_EXPORT int test_resultdecision_errordetail(ITesting *t);
     DLL_EXPORT int test_resultdecision_afterend(ITesting *t);
+    DLL_EXPORT int test_resultdecision_mostsevere(ITesting *t);
 }
 
 // module main - nothing to set up
@@ -178,5 +179,20 @@ DLL_EXPORT int test_resultdecision_afterend(ITesting *t) {
     TR_ASSERT(t, proxy.Errors() == 0);
     TR_ASSERT(t, proxy.Asserts() == 0);
     TR_ASSERT(t, !proxy.GetAssertError().IsValid());
+    return kTR_Pass;
+}
+
+//
+// Normal return: both the return code and the recorded severity count, the most severe one wins. A recorded
+// Fatal/Abort returns normally when called in a hook, from another thread or when the test case catches it.
+//
+DLL_EXPORT int test_resultdecision_mostsevere(ITesting *t) {
+    using CT = TestResult::CaseTermination;
+
+    TR_ASSERT(t, TestResult::DeriveResult(CT::Returned, kTestResult_ModuleFail, kTR_Pass, 1, 0, false) == kTestResult_ModuleFail);
+    TR_ASSERT(t, TestResult::DeriveResult(CT::Returned, kTestResult_AllFail, kTR_Fail, 1, 0, false) == kTestResult_AllFail);
+    TR_ASSERT(t, TestResult::DeriveResult(CT::Returned, kTestResult_AllFail, kTR_FailModule, 1, 0, false) == kTestResult_AllFail);
+    TR_ASSERT(t, TestResult::DeriveResult(CT::Returned, kTestResult_TestFail, kTR_FailModule, 1, 0, false) == kTestResult_ModuleFail);
+    TR_ASSERT(t, TestResult::DeriveResult(CT::Returned, kTestResult_ModuleFail, kTR_FailAll, 1, 0, false) == kTestResult_AllFail);
     return kTR_Pass;
 }

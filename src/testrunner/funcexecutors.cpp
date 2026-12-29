@@ -67,6 +67,9 @@ int TestFuncExecutorBase::InvokeHook(const CBPrePostHook &hook) {
         } else {
             returnCode = hook.cbHookV2((ITestingV2 *) TestResponseProxy::GetTRTestInterface(library->GetVersion()));
         }
+    } catch (const TestAbortException &) {
+        // Fatal/Abort/V1-assert in the hook, already printed and the severity is recorded by the proxy
+        returnCode = kTR_Fail;
     } catch(...) {
         printf(" ** Exception during pre/post hook call **\n");
         returnCode = kTR_Fail;
@@ -202,7 +205,10 @@ int TestFuncExecutorSequential::Execute(TestFunc *testFunc, const CBPrePostHook 
         testFunc->ChangeExecState(TestFunc::kExecState::PostCallback);
         int postHookReturnCode = InvokeHook(cbPostHook);
         //int postHookReturnCode = cbPostHook((ITestingV2 *)TestResponseProxy::GetTRTestInterface());
-        if (postHookReturnCode != kTR_Pass) {
+        // Don't replace the return code from the test case with a less severe one
+        const bool isStopRequested = (testReturnCode == kTR_FailModule) || (testReturnCode == kTR_FailAll);
+        const bool isTestCaseWorse = isStopRequested && (testReturnCode > postHookReturnCode);
+        if ((postHookReturnCode != kTR_Pass) && !isTestCaseWorse) {
             return postHookReturnCode;
         }
     }

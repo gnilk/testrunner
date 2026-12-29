@@ -235,3 +235,10 @@ real: #1, #2, #3.
   protected by a mutex. `Fatal`/`Abort`/V1 asserts don't throw in a thread the runner didn't create (nobody catches it);
   the severity is recorded and the thread continues. Late reports are ignored with a message, or recorded for the next
   test case if that has started - can't be told apart.
+
+### Results - Fatal/Abort in a pre/post hook didn't stop anything (audit 2026-12-22, finding 9)
+
+- ✅ RESOLVED (`fix/hook-severity`, 2026-12-29) — `DeriveResult` ignored the recorded severity when the case returned
+  normally; now it is the most severe of both channels as in the authority contract (`result_model.md`). Same for a
+  Fatal/Abort caught by the test case. A post hook returning `kTR_Fail` no longer replaces `kTR_FailModule`/
+  `kTR_FailAll` from the test case.

@@ -18,6 +18,7 @@
  \History
  - 2018.10.18, FKling, Implementation
  ---------------------------------------------------------------------------*/
+#include <algorithm>
 #include "testinterface_internal.h"
 #include "testresult.h"
 #include <string>
@@ -77,18 +78,20 @@ kTestResult TestResult::DeriveResult(CaseTermination termination, kTestResult pr
             break;
     }
 
-    // Normal return: honour the test's return code (unless configured to discard it).
+    // Normal return: the most severe of the return code (unless configured to discard it) and what was recorded.
+    // A recorded Fatal/Abort ends up here when it is called in a hook, from another thread or if the test case
+    // catches the exception.
     if (discardReturnCode) {
         return proxyResult;
     }
     switch (returnCode) {
         case kTR_Pass :
             // Pass return code, but a flagged error/assert still fails (strict).
-            return ((errors == 0) && (asserts == 0)) ? kTestResult_Pass : kTestResult_TestFail;
+            return std::max(proxyResult, ((errors == 0) && (asserts == 0)) ? kTestResult_Pass : kTestResult_TestFail);
         case kTR_Fail :
-            return kTestResult_TestFail;
+            return std::max(proxyResult, kTestResult_TestFail);
         case kTR_FailModule :
-            return kTestResult_ModuleFail;
+            return std::max(proxyResult, kTestResult_ModuleFail);
         case kTR_FailAll :
             return kTestResult_AllFail;
         default:

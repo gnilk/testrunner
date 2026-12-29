@@ -203,7 +203,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 159 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 162 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -221,4 +221,6 @@ are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `dep
 `feature/exit-codes` added 3 in `forkresults`.
 `fix/exception-crash` added `forkresults_exceptions`; with the `exception` module included it was 157/14.
 `fix/itesting-foreign-thread` added 4: 3 in `forkresults` (`libtrun_fixture_threads/threadsv1`) and
-`resultdecision_afterend`; including `exception` it is 161/14.)
+`resultdecision_afterend`; including `exception` it was 161/14.
+`fix/hook-severity` added 3: 2 in `forkresults` (`libtrun_fixture_hooks`) and `resultdecision_mostsevere`;
+including `exception` it is 164/14.)

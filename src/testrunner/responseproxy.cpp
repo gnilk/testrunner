@@ -259,12 +259,6 @@ bool TestResponseProxy::RecordFailure(kTestResult severity, int &counter, trun::
         testResult = severity;
     }
     assertError.Add(assertClass, line, file, message);
-
-    // Fatal/Abort can't unwind this thread, so the test case goes on and returns normally. Flag it here,
-    // otherwise the return code decides and 'stop the module' / 'stop execution' is lost.
-    if (!IsTestCaseThread() && (severity > kTestResult_TestFail)) {
-        forciblyTerminated = true;
-    }
     return true;
 }
 

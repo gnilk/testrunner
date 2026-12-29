@@ -38,6 +38,8 @@ DLL_EXPORT int test_forkresults_exceptions(ITesting *t);
 DLL_EXPORT int test_forkresults_threads(ITesting *t);
 DLL_EXPORT int test_forkresults_threadstop(ITesting *t);
 DLL_EXPORT int test_forkresults_threadv1(ITesting *t);
+DLL_EXPORT int test_forkresults_hookstopmodule(ITesting *t);
+DLL_EXPORT int test_forkresults_hookstopall(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -325,6 +327,29 @@ DLL_EXPORT int test_forkresults_threadv1(ITesting *t) {
         auto output = RunTrun("", options + " " + FixturePath("threadsv1"));
         TR_ASSERT(t, HasCounts(output, 3, 1));
         TR_ASSERT(t, HasExitCode(output, 1));
+    }
+    return kTR_Pass;
+}
+
+// The rest of the module is skipped but the next module ('zlast') is executed
+DLL_EXPORT int test_forkresults_hookstopmodule(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const auto &module : {"hookprefatal", "hookpostfatal", "hookmilder", "swallowed"}) {
+            auto output = RunTrun("", options + " -m " + module + ",zlast " + FixturePath("hooks"));
+            TR_ASSERT(t, HasCounts(output, 4, 1));
+            TR_ASSERT(t, HasExitCode(output, 1));
+        }
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_hookstopall(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const auto &module : {"hookpreabort", "hookpostabort"}) {
+            auto output = RunTrun("", options + " -m " + module + ",zlast " + FixturePath("hooks"));
+            TR_ASSERT(t, HasCounts(output, 2, 1));
+            TR_ASSERT(t, HasExitCode(output, 1));
+        }
     }
     return kTR_Pass;
 }
