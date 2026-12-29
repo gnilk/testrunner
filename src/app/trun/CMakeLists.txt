@@ -125,6 +125,14 @@ endif()
 
 target_link_libraries(trun PUBLIC ${platformlibs} ${extlibs} cpptrace::cpptrace)
 
+# trun has gnklog, fmt and cpptrace linked in. Don't export any of it, otherwise a test library
+# containing the same code can end up calling the copy in trun instead of its own.
+if(APPLE)
+    target_link_options(trun PRIVATE "LINKER:-no_exported_symbols")
+elseif(UNIX)
+    target_link_options(trun PRIVATE "LINKER:--exclude-libs,ALL")
+endif()
+
 add_library(trun_utests SHARED
         ${srcfiles}
         ${testsrc}
@@ -185,6 +193,9 @@ if(UNIX)
     trun_add_fixture(trun_fixture_timeout fixture_timeout.cpp)
     trun_add_fixture(trun_fixture_failures fixture_failures.cpp)
     target_sources(trun_fixture_failures PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/fixture_rust.cpp)
+    # Has a dependency in common with trun
+    trun_add_fixture(trun_fixture_exports fixture_exports.cpp)
+    target_link_libraries(trun_fixture_exports PRIVATE gnklog fmt)
     # Two libraries with the same symbols
     trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
     target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)

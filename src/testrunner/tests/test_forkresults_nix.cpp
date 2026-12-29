@@ -56,6 +56,7 @@ DLL_EXPORT int test_forkresults_caseorder(ITesting *t);
 DLL_EXPORT int test_forkresults_failures(ITesting *t);
 DLL_EXPORT int test_forkresults_multipleasserts(ITesting *t);
 DLL_EXPORT int test_forkresults_v1library(ITesting *t);
+DLL_EXPORT int test_forkresults_exports(ITesting *t);
 // A module of its own, these take some time and 'forkresults' has a time out as well
 DLL_EXPORT int test_moduletimeout_sequential(ITesting *t);
 DLL_EXPORT int test_moduletimeout_module(ITesting *t);
@@ -545,6 +546,21 @@ DLL_EXPORT int test_forkresults_v1library(ITesting *t) {
         TR_ASSERT(t, HasExitCode(output, 0));
         TR_ASSERT(t, Contains(output, "Pre V1"));
         TR_ASSERT(t, Contains(output, "Post V1"));
+    }
+    return kTR_Pass;
+}
+
+// A test library must run its own code, not the copy in trun. '-D' disables RTLD_DEEPBIND, which hides it on Linux.
+DLL_EXPORT int test_forkresults_exports(ITesting *t) {
+    // Log::Debug<const char *>, the fixture proves nothing unless trun has it as well
+    TR_ASSERT(t, Contains(RunScript("nm ./trun | grep Log5DebugIJPKcE"), "Log5DebugIJPKcE"));
+
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const std::string deepBinding : {"", " -D"}) {
+            auto output = RunTrun("", options + deepBinding + " " + FixturePath("exports"));
+            TR_ASSERT(t, HasCounts(output, 1, 0));
+            TR_ASSERT(t, HasExitCode(output, 0));
+        }
     }
     return kTR_Pass;
 }
