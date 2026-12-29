@@ -30,6 +30,7 @@ DLL_EXPORT int test_forkresults_allowthreadexit(ITesting *t);
 DLL_EXPORT int test_forkresults_discardreturn(ITesting *t);
 DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t);
 DLL_EXPORT int test_forkresults_verbose(ITesting *t);
+DLL_EXPORT int test_forkresults_dashfilter(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -228,6 +229,16 @@ DLL_EXPORT int test_forkresults_verbose(ITesting *t) {
         const std::string header = "Current Configuration";
         TR_ASSERT(t, Contains(output, header));
         TR_ASSERT(t, output.find(header) == output.rfind(header));
+    }
+    return kTR_Pass;
+}
+
+// The letters of a filter starting with '-' are not flags; here 'x' (don't execute) and 'r'. The case
+// filter is parsed twice in fork mode, by the parent and by the subprocess.
+DLL_EXPORT int test_forkresults_dashfilter(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasCounts(RunFlagsFixture(options + " -t '-,!xr'"), 4, 3));
+        TR_ASSERT(t, HasCounts(RunFlagsFixture(options + " -m '-,!xr'"), 4, 3));
     }
     return kTR_Pass;
 }

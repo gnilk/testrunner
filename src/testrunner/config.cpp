@@ -115,6 +115,8 @@ static void ConfigureLogger() {
 // Config directly via RunTests()), but it compiles into every target all the same.
 Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     ArgParser argParser(argc, argv);
+    // Every option parsed with 'TryParse' below must be in this list
+    argParser.SetValueOptions({"-m", "-t", "-R", "-O", "--module-timeout", "--max-concurrency", "--ipc-name"});
     Config::Instance().appName = argv[0];
     if (argParser.IsPresent("-hH?","--help")) {
         return FromArgRes::kHelp;

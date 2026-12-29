@@ -21,6 +21,9 @@ extern "C" {
     DLL_EXPORT int test_config_deepbind(ITesting *t);
     DLL_EXPORT int test_config_emptyfilter(ITesting *t);
     DLL_EXPORT int test_config_subprocessargs(ITesting *t);
+    DLL_EXPORT int test_config_dashvalue(ITesting *t);
+    DLL_EXPORT int test_config_dashvaluelast(ITesting *t);
+    DLL_EXPORT int test_config_flagsaroundvalue(ITesting *t);
     DLL_EXPORT int test_config_subprocessdefaults(ITesting *t);
 }
 
@@ -156,5 +159,70 @@ DLL_EXPORT int test_config_subprocessdefaults(ITesting *t) {
     Config::Instance() = saved;
 
     TR_ASSERT(t, arguments.empty());
+    return kTR_Pass;
+}
+
+// The value of an option can start with '-' (like: '-t -,!exit'), that doesn't make it a list of flags.
+// The letters used here are all flags; -x would turn off the execution
+DLL_EXPORT int test_config_dashvalue(ITesting *t) {
+    Config saved = Config::Instance();
+
+    const char *argv[] = {"trun", "-m", "-,!sdvS", "-t", "-,!exitcCgGrl", "lib.so"};
+    const auto res = Config::FromArguments(6, argv);
+    const Config parsed = Config::Instance();
+    Config::Instance() = saved;
+
+    TR_ASSERT(t, res == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.modules == std::vector<std::string>({"-", "!sdvS"}));
+    TR_ASSERT(t, parsed.testcases == std::vector<std::string>({"-", "!exitcCgGrl"}));
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"lib.so"}));
+    TR_ASSERT(t, parsed.executeTests);
+    TR_ASSERT(t, parsed.verbose == 0);
+    TR_ASSERT(t, !parsed.listTests);
+    TR_ASSERT(t, !parsed.dumpConfig);
+    TR_ASSERT(t, !parsed.suppressProgressMsg);
+    TR_ASSERT(t, !parsed.printPassSummary);
+    TR_ASSERT(t, !parsed.discardTestReturnCode);
+    TR_ASSERT(t, parsed.skipOnModuleFail);
+    TR_ASSERT(t, parsed.stopOnAllFail);
+    TR_ASSERT(t, parsed.testModuleGlobals);
+    TR_ASSERT(t, parsed.testGlobalMain);
+    return kTR_Pass;
+}
+
+// A value which is identical to an option is still just a value
+DLL_EXPORT int test_config_dashvaluelast(ITesting *t) {
+    Config saved = Config::Instance();
+
+    const char *argv[] = {"trun", "-m", "-t", "-t", "--sequential", "one.so", "two.so"};
+    const auto res = Config::FromArguments(7, argv);
+    const Config parsed = Config::Instance();
+    Config::Instance() = saved;
+
+    TR_ASSERT(t, res == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.modules == std::vector<std::string>({"-t"}));
+    TR_ASSERT(t, parsed.testcases == std::vector<std::string>({"--sequential"}));
+    TR_ASSERT(t, parsed.moduleExecuteType == saved.moduleExecuteType);
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"one.so", "two.so"}));
+    return kTR_Pass;
+}
+
+// Real flags must be found before, between and after the values - also when bundled
+DLL_EXPORT int test_config_flagsaroundvalue(ITesting *t) {
+    Config saved = Config::Instance();
+
+    const char *argv[] = {"trun", "-vS", "-m", "-,!list", "-r", "-t", "-,!exit", "-gv", "lib.so"};
+    const auto res = Config::FromArguments(9, argv);
+    const Config parsed = Config::Instance();
+    Config::Instance() = saved;
+
+    TR_ASSERT(t, res == Config::FromArgRes::kSuccess);
+    TR_ASSERT(t, parsed.verbose == 2);
+    TR_ASSERT(t, parsed.printPassSummary);
+    TR_ASSERT(t, parsed.discardTestReturnCode);
+    TR_ASSERT(t, !parsed.testModuleGlobals);
+    TR_ASSERT(t, !parsed.listTests);
+    TR_ASSERT(t, parsed.executeTests);
+    TR_ASSERT(t, parsed.inputs == std::vector<std::string>({"lib.so"}));
     return kTR_Pass;
 }

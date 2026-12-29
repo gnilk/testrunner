@@ -206,3 +206,9 @@ real: #1, #2, #3.
   `t->Info` / `t->Debug` messages were only visible with `--sequential`. What to forward is now decided in one
   place, `Config::ToSubProcessArguments`, with a round-trip test; the `forkresults` module checks each flag
   in fork and sequential mode.
+
+### CLI - filter value starting with '-' read as flags (audit 2026-12-22, finding 5)
+
+- ✅ RESOLVED (`fix/filter-value-as-flags`, 2026-12-29) — `-t '-,!exit'` was also read as `-x` (don't execute),
+  so nothing ran and trun exited 0. `ArgParser::SetValueOptions` declares which options take a value and
+  those values are never treated as options. Opt-in: used by trun, tcov is unchanged.

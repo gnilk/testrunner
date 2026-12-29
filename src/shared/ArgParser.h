@@ -59,6 +59,18 @@ public:
         stoparg = stopArg;
     }
 
+    // Declare which options are followed by a value. The value is then never mistaken for an option or a
+    // list of flags, even if it starts with a '-' (like: '-t -,!exit'). Call before anything is parsed.
+    void SetValueOptions(const std::vector<std::string> &options) {
+        isValue.assign(args.size(), false);
+        for (size_t i = 1; (i + 1) < args.size(); ++i) {
+            if (std::find(options.begin(), options.end(), args[i]) != options.end()) {
+                ++i;
+                isValue[i] = true;
+            }
+        }
+    }
+
     // Parse flags (true/false) based on presence of an option...  expecting no arguments...
     [[nodiscard]]
     bool IsPresent(const std::string &shortParamName, const std::string &longParamName = {}) {
@@ -156,6 +168,9 @@ public:
         int nFound = 0;
         for(size_t i=0;i<args.size();++i) {
             std::string_view arg = args[i];
+            if (IsOptionValue(i)) {
+                continue;
+            }
             if (arg == stoparg) {
                 return nFound;
             }
@@ -185,7 +200,7 @@ public:
     int CopyEndArgs(std::vector<TValue> &outValues, bool append = true) const {
 
         auto it = args.end()-1;
-        while((*it[0] != '-') && (it != args.begin())) --it;
+        while((it != args.begin()) && ((*it[0] != '-') || IsOptionValue(it - args.begin()))) --it;
         std::string stopArg = *it;
         // advance the argument
         ++it;
@@ -271,6 +286,10 @@ protected:
             }
         }
     }
+    // True if this argument is the value of the option before it, see SetValueOptions
+    bool IsOptionValue(size_t idxArg) const {
+        return (idxArg < isValue.size()) && isValue[idxArg];
+    }
     static bool IsValidArgument(const std::string_view &arg) {
         if (arg.empty() || arg[0] != '-') {
             return false;
@@ -285,6 +304,9 @@ protected:
     kParseResult TryParseInternal(bool bHaveParam, TFunc cbParam, const std::string &shortParamName, const std::string &longParamName = {}) const {
         for(size_t i=0;i<args.size();++i) {
             std::string_view arg = args[i];
+            if (IsOptionValue(i)) {
+                continue;
+            }
             if (arg == stoparg) {
                 return kParseResult::OkNotPresent;
             }
@@ -394,6 +416,7 @@ protected:
 private:
     std::span<const char *> args;
     std::string stoparg= {};
+    std::vector<bool> isValue;      // per argument, empty unless SetValueOptions is used
     std::unordered_map<std::string, int> paramargs;
 };
 
