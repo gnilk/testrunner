@@ -956,6 +956,8 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - `kill` of `trun` left the modules running
 - An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
 - Using `ITesting` from a thread created by a test case crashed the runner, see [Threads in test cases](#threads-in-test-cases)
+- macOS: a test library sharing a dependency with `trun` (`gnklog`, `fmt`, `cpptrace`) could run the code in `trun` instead of
+  its own, `trun` no longer exports any symbols
 ## v4.0.0
 - AI Cleanup release
 - New MCU variant with dedicated zero allocation engine (API compatible with V1/2/3)
