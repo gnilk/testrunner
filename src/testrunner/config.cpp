@@ -194,8 +194,8 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     return Config::FromArgRes::kSuccess;
 }
 
-// The reverse of FromArguments, for everything which affects how a test case is executed. NOTE: a new
-// flag which is read by the process executing the tests must be added here, or it is ignored in fork
+// The reverse of FromArguments, for everything which affects how a test case is executed or what it
+// can print. NOTE: a new flag which is read by the process executing the tests must be added here, or it is ignored in fork
 // mode. What only concerns the parent (reporting, timeout, concurrency, ...) is left out.
 std::vector<std::string> Config::ToSubProcessArguments() const {
     std::vector<std::string> arguments;
@@ -207,6 +207,8 @@ std::vector<std::string> Config::ToSubProcessArguments() const {
     if (!skipOnModuleFail) { flags += "c"; }
     if (!stopOnAllFail) { flags += "C"; }
     if (discardTestReturnCode) { flags += "r"; }
+    // One 'v' per level. Doesn't affect the execution, but the messages from the tests depend on it
+    flags.append(static_cast<size_t>(verbose), 'v');
     if (!flags.empty()) {
         arguments.push_back("-" + flags);
     }

@@ -29,6 +29,7 @@ DLL_EXPORT int test_forkresults_continueonassert(ITesting *t);
 DLL_EXPORT int test_forkresults_allowthreadexit(ITesting *t);
 DLL_EXPORT int test_forkresults_discardreturn(ITesting *t);
 DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t);
+DLL_EXPORT int test_forkresults_verbose(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -207,6 +208,26 @@ DLL_EXPORT int test_forkresults_discardreturn(ITesting *t) {
 DLL_EXPORT int test_forkresults_skipmoduleglobals(ITesting *t) {
     for (const auto &options : MODULE_EXECUTION_OPTIONS) {
         TR_ASSERT(t, HasCounts(RunFlagsFixture(options + " -g"), 3, 3));
+    }
+    return kTR_Pass;
+}
+
+// Messages from the test cases; the configuration is printed once, not by every subprocess
+DLL_EXPORT int test_forkresults_verbose(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunFlagsFixture(options);
+        TR_ASSERT(t, !Contains(output, "MESSAGE: info"));
+
+        output = RunFlagsFixture(options + " -v");
+        TR_ASSERT(t, Contains(output, "MESSAGE: info"));
+        TR_ASSERT(t, !Contains(output, "MESSAGE: debug"));
+
+        output = RunFlagsFixture(options + " -vv");
+        TR_ASSERT(t, Contains(output, "MESSAGE: debug"));
+        TR_ASSERT(t, HasCounts(output, 4, 3));
+        const std::string header = "Current Configuration";
+        TR_ASSERT(t, Contains(output, header));
+        TR_ASSERT(t, output.find(header) == output.rfind(header));
     }
     return kTR_Pass;
 }

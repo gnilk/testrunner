@@ -202,6 +202,7 @@ real: #1, #2, #3.
 ### CLI - flags ignored in fork mode (audit 2026-12-22, finding 4)
 
 - ✅ RESOLVED (`fix/forward-flags-to-subprocess`, 2026-12-29) — `--continue-on-assert`, `--allow-thread-exit`,
-  `-r` and `-g` were never passed on to the module subprocesses. What to forward is now decided in one
+  `-r` and `-g` were never passed on to the module subprocesses. Neither was `-v` (not in the audit), so
+  `t->Info` / `t->Debug` messages were only visible with `--sequential`. What to forward is now decided in one
   place, `Config::ToSubProcessArguments`, with a round-trip test; the `forkresults` module checks each flag
   in fork and sequential mode.

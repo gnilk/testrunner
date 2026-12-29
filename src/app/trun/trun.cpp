@@ -171,7 +171,8 @@ static bool ParseArguments(int argc, const char **argv) {
 
 
     bool bContinue = true;
-    if (Config::Instance().dumpConfig || (Config::Instance().verbose > 1)) {
+    // A subprocess has the verbose level of its parent, which has printed the configuration already
+    if (Config::Instance().dumpConfig || ((Config::Instance().verbose > 1) && !Config::Instance().isSubProcess)) {
         Config::Instance().Dump();
         if (Config::Instance().dumpConfig) {
             bContinue = false;

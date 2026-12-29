@@ -8,8 +8,10 @@
 #include "testinterface.h"
 
 extern "C" {
-// Skipped with -g
-DLL_EXPORT int test_flags(ITesting *) {
+// Skipped with -g, the messages are visible with -v (info) and -vv (debug)
+DLL_EXPORT int test_flags(ITesting *t) {
+    t->Info(__LINE__, __FILE__, "MESSAGE: info");
+    t->Debug(__LINE__, __FILE__, "MESSAGE: debug");
     return kTR_Pass;
 }
 

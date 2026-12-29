@@ -117,7 +117,7 @@ DLL_EXPORT int test_config_deepbind(ITesting *t) {
 DLL_EXPORT int test_config_subprocessargs(ITesting *t) {
     Config saved = Config::Instance();
 
-    const char *argv[] = {"trun", "-GgDcCr", "--continue-on-assert", "--allow-thread-exit", "-t", "one,!two", "lib.so"};
+    const char *argv[] = {"trun", "-GgDcCrvv", "--continue-on-assert", "--allow-thread-exit", "-t", "one,!two", "lib.so"};
     Config::FromArguments(7, argv);
     const auto arguments = Config::Instance().ToSubProcessArguments();
 
@@ -139,6 +139,7 @@ DLL_EXPORT int test_config_subprocessargs(ITesting *t) {
     TR_ASSERT(t, !parsed.skipOnModuleFail);
     TR_ASSERT(t, !parsed.stopOnAllFail);
     TR_ASSERT(t, parsed.discardTestReturnCode);
+    TR_ASSERT(t, parsed.verbose == 2);
     TR_ASSERT(t, parsed.continueOnAssert);
     TR_ASSERT(t, parsed.testExecutionType == TestExecutiontype::kThreadedWithExit);
     TR_ASSERT(t, parsed.testcases == std::vector<std::string>({"one", "!two"}));
