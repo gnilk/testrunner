@@ -1,6 +1,6 @@
 .\" Manpage for trun.
 .\" Contact trun@gnilk.com to correct errors or typos.
-.TH TRUN 1 "06 July 2026" "4.0.0" "trun man page"
+.TH TRUN 1 "29 December 2026" "4.1.0" "trun man page"
 .SH NAME
 trun \- C/C++ Unit Test Runner
 .SH SYNOPSIS
@@ -16,8 +16,8 @@ the testable function pattern.
 A testable function must follow this pattern: 'test_<module>_<case>'.
 Thus is it possible to group test cases into modules.
 
-By default modules are executed in parallel (one thread per module, or a forked sub-process per module on platforms
-that support it). Pass \f[B]--sequential\f[R] to run everything single-threaded \- see \f[B]DEBUGGING\f[R] below.
+By default modules are executed in parallel, each in a process of its own.
+Pass \f[B]--sequential\f[R] to run them one by one in a single process \- see \f[B]DEBUGGING\f[R] below.
 
 .SH OPTIONS
 .PP
@@ -31,9 +31,9 @@ that support it). Pass \f[B]--sequential\f[R] to run everything single-threaded 
 .PP
 \f[B]-D\f[R] (Linux only) \- disable RTLD_DEEPBIND when loading libraries
 .PP
-\f[B]-g\f[R] Skip module globals (default: off)
+\f[B]-g\f[R] Skip module main and exit (default: off)
 .PP
-\f[B]-G\f[R] Skip global main (default: off)
+\f[B]-G\f[R] Skip global main and exit (default: off)
 .PP
 \f[B]-s\f[R] Silent, suppress messages from test cases (default: off)
 .PP
@@ -53,7 +53,7 @@ that support it). Pass \f[B]--sequential\f[R] to run everything single-threaded 
 .PP
 \f[B]-t <name\&...>\f[R] List of test cases to test (default: '-' (all))
 .PP
-\f[B]--sequential\f[R] Disable parallel execution and run modules single-threaded. Required when attaching a
+\f[B]--sequential\f[R] Disable parallel execution and run the modules one by one in a single process. Required when attaching a
 debugger to step through a test (default: off). See \f[B]DEBUGGING\f[R].
 .PP
 \f[B]--continue-on-assert\f[R] Continue test execution on assert errors instead of stopping the current case
@@ -61,11 +61,10 @@ debugger to step through a test (default: off). See \f[B]DEBUGGING\f[R].
 .PP
 \f[B]--allow-thread-exit\f[R] The test case execution thread self-terminates on assert/error/fatal (default: off)
 .PP
-\f[B]--module-timeout <sec>\f[R] Timeout, in seconds, for forked module execution; 0 for infinity (default: 30).
-Only available on builds with forked execution.
+\f[B]--module-timeout <sec>\f[R] Timeout, in seconds, for a module; 0 for infinity (default: 30).
+With \f[B]--sequential\f[R] there is no default, and the run ends at the timeout.
 .PP
 \f[B]--max-concurrency <n>\f[R] Maximum number of module sub-processes running at once; 0 = auto (~CPU cores).
-Only available on builds with forked execution.
 .PP
 \f[B]--version\f[R] Print version information and exit
 .PP
@@ -73,11 +72,23 @@ Only available on builds with forked execution.
 
 List of shared libraries can be a directory, a list of shared libraries to be tested. Default is current directory (.).
 Module and Case lists can use wild-cards, like: trun -m encode -t json*
+.PP
+The lists define the order of execution, '-m shared,-' starts with the module 'shared'. Exclude with '!', this always
+wins: '-m !slow' is everything except 'slow'.
+
+.SH EXIT STATUS
+.PP
+\f[B]0\f[R] Everything that was executed passed
+.PP
+\f[B]1\f[R] The run completed but one or more tests failed
+.PP
+\f[B]2\f[R] The result can't be trusted: a module crashed, timed out or didn't report any results, invalid arguments,
+no library found or no tests executed
 
 .SH DEBUGGING
-By default trun runs modules in parallel (across threads, or forked sub-processes where supported), which makes it
+By default trun runs modules in parallel, each in a process of its own, which makes it
 hard for a debugger to follow a single test. To attach a debugger and step through a test, run trun with the
-\f[B]--sequential\f[R] option so execution happens on a single, predictable thread of control, for example:
+\f[B]--sequential\f[R] option so everything is executed one by one in the process being debugged, for example:
 .PP
 .IP
 \f[B]trun --sequential -m strutil -t split lib/libtrun_utests.so\f[R]
@@ -103,6 +114,9 @@ global (environment or other) requirements you might have.
 .IP \[bu] 2
 \f[B]test_exit\f[R] is reserved as a global exit function. Will be called last if present! Use this to tear down any
 global (environment or other) previously initialized during \f[B]test_main\f[R].
+.PP
+Both are executed once per process. Unless \f[B]--sequential\f[R] is used that is once by trun itself and once for each
+module, at the same time \- be careful with anything shared between processes, like files, ports or databases.
 .PP
 .IP \[bu] 2
 \f[B]test_module\f[R] module function but without case. Reserved as the module-main. If found it will be called

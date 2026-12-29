@@ -1,6 +1,6 @@
 {
   "name": "Testrunner",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Go-inspired C/C++ unit test framework - the zero-alloc MCU engine (engine #3): no heap, threads, exceptions or RTTI. Register test_* cases with trun::AddTestCase / TRUN_ADD_TEST and run them on-device via trun::RunTests. Define TRUN_USE_V1 for the V1 test interface; override TRUN_MCU_MAX_TESTFUNCS / TRUN_MCU_MAX_MODULES / TRUN_MCU_MSG_BUF_LEN / TRUN_MCU_SINK_MAX_RETRY to size the fixed-capacity registries.",
   "keywords": "unit-testing, test, tdd, embedded, mcu",
   "repository": {

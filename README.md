@@ -618,7 +618,7 @@ See *exshared* library for an example.
 <b>Note:</b> TestRunner default input is the current directory. It will search recursively for any testable functions.
 
 ```
-TestRunner v4.0.0-dev - macOS - C/C++ Unit Test Runner
+TestRunner v4.1.0-dev - macOS - C/C++ Unit Test Runner
 Usage: trun [options] input
 Options: 
   -v  Verbose, increase for more!
@@ -845,7 +845,7 @@ Anything after `--` is passed to `trun` as regular arguments.
 
 Basic usage:
 ```shell
-Coverage tool v4.0.0 - Linux - Calculating code coverage through LLDB
+Coverage tool v4.1.0 - Linux - Calculating code coverage through LLDB
 Usage: ./tcov [options] -- <target cmd line>
 Options:
   -h, --help              Print this help
@@ -922,7 +922,7 @@ Coverage is more of a dev-tool than a `generate coverage for this project` tool.
 It is very helpful when you are writing unit-tests and want to see exactly which lines are being hit and not.
 
 # Version history
-## Unreleased
+## v4.1.0 (unreleased)
 - <b>Changed exit codes</b>: 1 if tests failed (was 0), 2 if the result can't be trusted (was 1, or 0 if nothing was executed), see [Exit codes](#exit-codes)
 - Failures which were not reported:
   - Large results in fork mode
