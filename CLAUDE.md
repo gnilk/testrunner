@@ -128,7 +128,7 @@ user-side knob for the V1 assert macro — we no longer define it in any target.
 
 ### IPC between processes
 
-When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. The child only knows the flags it is given: a flag which affects how a test executes must be added to `Config::ToSubProcessArguments` (next to `FromArguments`), otherwise it is ignored in fork mode. Every flag must also be in the `SetOptions` list at the top of `FromArguments`, anything else on the command line is rejected. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. Each child has its own FIFO; the parent polls all of them in one loop and decodes a message once it is complete (`IPCFrameBuffer`). A child that exits normally without delivering its summary is reported as incomplete (`[no results]`, exit code 1). A test can be reported by several children (module dependencies): `ResultSummary::AddResult` identifies it by library + symbol, counts it once and keeps a failure over a pass. `test_main`/`test_exit` run in the parent and in every child; a child reports them only when they fail. The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
+When module execution is parallel (`kParallel`, the CLI default), the main `trun` process forks/re-execs one child per module. The child only knows the flags it is given: a flag which affects how a test executes must be added to `Config::ToSubProcessArguments` (next to `FromArguments`), otherwise it is ignored in fork mode. Every flag must also be in the `SetOptions` list at the top of `FromArguments`, anything else on the command line is rejected. Children communicate results back via FIFO-based IPC (`src/shared/unix/IPCFifoUnix.cpp`) using a binary protocol defined in `src/shared/ipc/`. Each child has its own FIFO; the parent polls all of them in one loop and decodes a message once it is complete (`IPCFrameBuffer`). A child that exits normally without delivering its summary is reported as incomplete (`[no results]`, exit code 1). A test can be reported by several children (module dependencies): `ResultSummary::AddResult` identifies it by library + symbol, counts it once and keeps a failure over a pass. `test_main`/`test_exit` run in the parent and in every child; a child reports them only when they fail. On Unix each child is the leader of its own process group, so a time out or abort also kills what its tests have started (Windows: a job object). Because of that Ctrl-C only reaches the parent, `InterruptGuard` (`src/shared/interrupt.h`) catches it to stop the children. The embedded `trunlib` engine pins `kSequential`, so it never forks. The coverage tool (`tcov`) runs `trun` with `--sequential`; it no longer uses a `trun`→`tcov` IPC channel (the old code-driven `ipc_tcov` coverage RPC was removed — tcov now sets breakpoints only from its `--symbols` list).
 
 ### ResponseProxy and ITesting
 
@@ -203,7 +203,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 174 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 179 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -228,4 +228,6 @@ including `exception` it was 164/14.
 `exception` it was 166/14.
 `fix/argument-validation` added 6: 5 in `config` and `forkresults_badarguments`; including `exception` it was
 172/14.
-`fix/process-spin-wait` added 4 in `module`; including `exception` it is 176/14.)
+`fix/process-spin-wait` added 4 in `module`; including `exception` it was 176/14.
+`fix/kill-process-tree` added 5: 4 in `forkresults` (`libtrun_fixture_proctree`) and `module_prockillearly`;
+including `exception` it is 181/14.)

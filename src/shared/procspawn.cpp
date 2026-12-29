@@ -65,6 +65,10 @@ void Process::AddArgument(const char *format, ...) {
 	}
 }
 
+void Process::SetKillIncludesChildren() {
+    impl->killIncludesChildren = true;
+}
+
 bool Process::ExecuteAndWait() {
 	if (!impl->PrepareFileDescriptors()) return false;
 	if (!impl->CreatePipes()) return false;

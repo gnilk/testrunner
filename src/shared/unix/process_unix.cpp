@@ -94,11 +94,14 @@ bool ProcessImpl::Duplicate() {
 }
 
 bool ProcessImpl::Kill() {
-    int err = kill(pid, SIGKILL);
-    if (err) {
+    std::lock_guard<std::mutex> guard(pidLock);
+    isKillRequested = true;
+    // Never pass anything else on, kill has a special meaning for 0 and negative values (our own process group, ...)
+    if (pid <= 0) {
         return false;
     }
-    return true;
+    // The process is the leader of its group, the group has the same id
+    return (kill(killIncludesChildren ? -pid : pid, SIGKILL) == 0);
 }
 
 bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &arguments, ProcessCallbackBase *callback) {
@@ -116,8 +119,7 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
 	}
 	param[i] = NULL;
 
-	int status = posix_spawnp(&pid, command.c_str(), &child_fd_actions, NULL, param, environ);
-	if (status == 0) {
+	if (Spawn(command, param)) {
         gnilk::Logger::GetLogger("ProcessImpl")->Debug("Spawn ok, entering monitoring loop");
 		// The child must be the only writer, otherwise we never see the pipes being closed
 		CloseDescriptor(pipe_stdout[1]);
@@ -125,9 +127,11 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
 
 		callback->OnProcessStarted();
 		// With nothing more to read the only thing left to wait for is the exit
-		while (!IsFinished(!ArePipesOpen())) {
+		while (!IsFinished()) {
 			if (ArePipesOpen()) {
 				ConsumePipes(callback, POLL_INTERVAL_MS);
+			} else {
+				WaitForExit();
 			}
 		}
 		// Consume what ever is left after the process exited, perhaps this is enough...
@@ -140,7 +144,6 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
 		ClosePipe(pipe_stdout);
 		ClosePipe(pipe_stderr);
 	} else {
-        gnilk::Logger::GetLogger("ProcessImpl")->Error("spawn: %d, %s", status, strerror(status));
 		ClosePipe(pipe_stdout);
 		ClosePipe(pipe_stderr);
 		posix_spawn_file_actions_destroy(&child_fd_actions);
@@ -150,34 +153,64 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
 	return true;
 }
 
+bool ProcessImpl::Spawn(const std::string &command, char **param) {
+	posix_spawnattr_t attributes;
+	posix_spawnattr_init(&attributes);
+	if (killIncludesChildren) {
+		// A new process group, with the process as the leader
+		posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+		posix_spawnattr_setpgroup(&attributes, 0);
+	}
+
+	bool isSpawned = false;
+	{
+		std::lock_guard<std::mutex> guard(pidLock);
+		if (isKillRequested) {
+			exitStatus = ProcessExitStatus::kAbnormal;
+		} else {
+			pid_t newPid = -1;
+			int status = posix_spawnp(&newPid, command.c_str(), &child_fd_actions, &attributes, param, environ);
+			if (status == 0) {
+				pid = newPid;
+				isSpawned = true;
+			} else {
+				gnilk::Logger::GetLogger("ProcessImpl")->Error("spawn: %d, %s", status, strerror(status));
+			}
+		}
+	}
+	posix_spawnattr_destroy(&attributes);
+	return isSpawned;
+}
+
 bool ProcessImpl::ArePipesOpen() const {
 	return (pipe_stdout[0] != -1) || (pipe_stderr[0] != -1);
 }
 
-bool ProcessImpl::IsFinished(bool waitForExit) {
-	int status;
-	pid_t result = waitpid(pid, &status, (waitForExit ? 0 : WNOHANG) | WUNTRACED);
-	if (result == 0) {
-	  // Child still alive
-	} else if ((result == -1) && (errno == EINTR)) {
-	  // Interrupted by a signal, try again
-	} else if (result == -1) {
-	  // Error, there is no process to wait for so trying again won't help
-        gnilk::Logger::GetLogger("ProcessImpl")->Error("Process error %d, %s", errno, strerror(errno));
-        exitStatus = ProcessExitStatus::kAbnormal;
-        return true;
-	} else {
-	    // Child exited
-        gnilk::Logger::GetLogger("ProcessImpl")->Debug("Process exit");
-        if (WIFEXITED(status)) {
-            exitStatus = ProcessExitStatus::kNormal;
-        } else {
-            exitStatus = ProcessExitStatus::kAbnormal;
-        }
-        //int exitCode = WEXITSTATUS(status);
+// Leaves the exit status to be collected by 'IsFinished', this can't hold the lock as it would block 'Kill'
+void ProcessImpl::WaitForExit() const {
+	siginfo_t info = {};
+	waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOWAIT);
+}
+
+bool ProcessImpl::IsFinished() {
+	std::lock_guard<std::mutex> guard(pidLock);
+	int status = 0;
+	pid_t result = waitpid(pid, &status, WNOHANG);
+	if ((result == 0) || ((result == -1) && (errno == EINTR))) {
+		// Child still alive (or we were interrupted by a signal, try again)
+		return false;
+	}
+	pid = -1;
+	if (result == -1) {
+		// There is no process to wait for so trying again won't help
+		gnilk::Logger::GetLogger("ProcessImpl")->Error("Process error %d, %s", errno, strerror(errno));
+		exitStatus = ProcessExitStatus::kAbnormal;
 		return true;
 	}
-	return false;
+	// Child exited
+	gnilk::Logger::GetLogger("ProcessImpl")->Debug("Process exit");
+	exitStatus = WIFEXITED(status) ? ProcessExitStatus::kNormal : ProcessExitStatus::kAbnormal;
+	return true;
 }
 
 int ProcessImpl::ConsumePipes(ProcessCallbackBase *callback, int timeoutMs) {

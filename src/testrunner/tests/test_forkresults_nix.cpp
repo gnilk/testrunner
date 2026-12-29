@@ -43,6 +43,10 @@ DLL_EXPORT int test_forkresults_hookstopall(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledeps(ITesting *t);
 DLL_EXPORT int test_forkresults_moduledepswrong(ITesting *t);
 DLL_EXPORT int test_forkresults_badarguments(ITesting *t);
+DLL_EXPORT int test_forkresults_killtimeout(ITesting *t);
+DLL_EXPORT int test_forkresults_killabort(ITesting *t);
+DLL_EXPORT int test_forkresults_killsignal(ITesting *t);
+DLL_EXPORT int test_forkresults_leaverunning(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -50,6 +54,8 @@ static std::string RunDedupFixtures(const std::string &failAt, const std::string
 static std::string RunCaseDepsFixture(const std::string &result, const std::string &options);
 static std::string RunFlagsFixture(const std::string &options);
 static std::string RunTrun(const std::string &environment, const std::string &arguments);
+static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning);
+static std::string RunScript(const std::string &script);
 static std::string FixturePath(const std::string &name);
 static bool HasExitCode(const std::string &output, int exitCode);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
@@ -393,6 +399,37 @@ DLL_EXPORT int test_forkresults_badarguments(ITesting *t) {
     return kTR_Pass;
 }
 
+// A program started by a test case must not survive when its module is killed
+DLL_EXPORT int test_forkresults_killtimeout(ITesting *t) {
+    auto output = RunProcTreeFixture("--module-timeout 1 -m hang", "");
+    TR_ASSERT(t, Contains(output, "hang [timed out]"));
+    TR_ASSERT(t, Contains(output, "EXIT=2\n"));
+    TR_ASSERT(t, Contains(output, "PROGRAM=gone\n"));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_killabort(ITesting *t) {
+    auto output = RunProcTreeFixture("--module-timeout 10 --max-concurrency 2 -m hang,zabort", "");
+    TR_ASSERT(t, Contains(output, "hang [run aborted]"));
+    TR_ASSERT(t, Contains(output, "PROGRAM=gone\n"));
+    return kTR_Pass;
+}
+
+// The modules don't receive the signal themselves. The exit code tells it was terminated by it (128 + 15)
+DLL_EXPORT int test_forkresults_killsignal(ITesting *t) {
+    auto output = RunProcTreeFixture("--module-timeout 10 -m hang", "kill -TERM $trun");
+    TR_ASSERT(t, Contains(output, "EXIT=143\n"));
+    TR_ASSERT(t, Contains(output, "PROGRAM=gone\n"));
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_leaverunning(ITesting *t) {
+    auto output = RunProcTreeFixture("--module-timeout 10 -m leave", "");
+    TR_ASSERT(t, Contains(output, "EXIT=0\n"));
+    TR_ASSERT(t, Contains(output, "PROGRAM=running\n"));
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -425,12 +462,30 @@ static std::string RunFlagsFixture(const std::string &options) {
 // Through the shell as Process does not expose the exit code. The module timeout is well below
 // the default one of the outer trun, so a hang here can't outlive the test.
 static std::string RunTrun(const std::string &environment, const std::string &arguments) {
+    return RunScript("dir=$(mktemp -d); " + environment + " ./trun --module-timeout 10 " + arguments +
+                     " 2>/dev/null; echo EXIT=$?; rm -rf \"$dir\"");
+}
+
+// whileRunning; executed once the test case has started the program, $trun is the pid of trun
+static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning) {
+    return RunScript(
+        "dir=$(mktemp -d); export FIXTURE_PIDFILE=\"$dir/pid\"\n"
+        "./trun " + arguments + " " + FixturePath("proctree") + " 2>/dev/null &\n"
+        "trun=$!; n=0\n"
+        "while [ ! -f \"$dir/pid\" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done\n"
+        + whileRunning + "\n"
+        "wait $trun; echo EXIT=$?\n"
+        "program=$(cat \"$dir/pid\"); sleep 0.2\n"
+        "if kill -0 $program 2>/dev/null; then echo PROGRAM=running; kill $program; else echo PROGRAM=gone; fi\n"
+        "rm -rf \"$dir\"\n");
+}
+
+static std::string RunScript(const std::string &script) {
     CollectOutput collector;
     trun::Process proc("sh");
     proc.SetCallback(&collector);
     proc.AddArgument(std::string("-c"));
-    proc.AddArgument("dir=$(mktemp -d); " + environment + " ./trun --module-timeout 10 " + arguments +
-                     " 2>/dev/null; echo EXIT=$?; rm -rf \"$dir\"");
+    proc.AddArgument(script);
     if (!proc.ExecuteAndWait()) {
         return {};
     }

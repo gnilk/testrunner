@@ -63,6 +63,8 @@ namespace trun
         HANDLE hStdErrWrite = nullptr;
 
         PROCESS_INFORMATION procInfo = {};
+        bool killIncludesChildren = false;
+        HANDLE hJob = nullptr;      // the process and everything started by it, if 'killIncludesChildren'
 
         ProcessExitStatus exitStatus = ProcessExitStatus::kUnknown;
     };

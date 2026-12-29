@@ -32,6 +32,8 @@ void SubProcess::Start(const IDynLibrary::Ref &library, TestModule::Ref useModul
 
     proc = std::make_unique<Process>(Config::Instance().appName);
     proc->SetCallback(&dataHandler);
+    // The tests can start servers and alike, those must not survive a time out
+    proc->SetKillIncludesChildren();
     for (const auto &argument : Config::Instance().ToSubProcessArguments()) {
         proc->AddArgument(argument);
     }

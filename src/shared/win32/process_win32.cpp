@@ -30,6 +30,9 @@ ProcessImpl::ProcessImpl() {
 }
 
 ProcessImpl::~ProcessImpl() {
+    if (hJob != nullptr) {
+        CloseHandle(hJob);
+    }
     ClosePipe(hStdOutRead, hStdOutWrite);
     ClosePipe(hStdErrRead, hStdErrWrite);
     if (procInfo.hThread != nullptr) {
@@ -89,6 +92,9 @@ bool ProcessImpl::Kill() {
     if (procInfo.hProcess == nullptr) {
         return false;
     }
+    if (hJob != nullptr) {
+        return (TerminateJobObject(hJob, 1) != 0);
+    }
     return (TerminateProcess(procInfo.hProcess, 1) != 0);
 }
 
@@ -112,7 +118,7 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
         nullptr,             // default process security
         nullptr,             // default thread security
         TRUE,                // inherit handles (the pipe write ends)
-        0,                   // no special creation flags
+        killIncludesChildren ? CREATE_SUSPENDED : 0,
         nullptr,             // inherit our environment
         nullptr,             // inherit our working directory
         &startupInfo,
@@ -121,6 +127,18 @@ bool ProcessImpl::SpawnAndLoop(std::string command, std::list<std::string> &argu
     if (!created) {
         gnilk::Logger::GetLogger("ProcessImpl")->Error("CreateProcess failed, %lu", GetLastError());
         return false;
+    }
+
+    if (killIncludesChildren) {
+        // Suspended until it belongs to the job, otherwise it could start something outside of it.
+        // Closing the job doesn't terminate anything, that is only done by 'Kill'.
+        hJob = CreateJobObjectA(nullptr, nullptr);
+        if ((hJob != nullptr) && !AssignProcessToJobObject(hJob, procInfo.hProcess)) {
+            gnilk::Logger::GetLogger("ProcessImpl")->Error("AssignProcessToJobObject failed, %lu", GetLastError());
+            CloseHandle(hJob);
+            hJob = nullptr;
+        }
+        ResumeThread(procInfo.hThread);
     }
 
     // We never write to the child's stdout/stderr; drop our copy of the write ends

@@ -60,6 +60,7 @@
 #include "../../shared/strutil.h"
 #include "config.h"
 #include "../../shared/timer.h"
+#include "../../shared/interrupt.h"
 #include "../../shared/dirscanner.h"
 #include "resultsummary.h"
 
@@ -169,6 +170,11 @@ static bool ParseArguments(int argc, const char **argv) {
 
     // Remove from 'ParseArguments'
     ConfigureLogger();
+
+    // The parent puts us in the background of the terminal
+    if (Config::Instance().isSubProcess) {
+        IgnoreTerminalStop();
+    }
 
 
     bool bContinue = true;

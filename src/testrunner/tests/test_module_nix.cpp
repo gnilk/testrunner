@@ -23,6 +23,7 @@ DLL_EXPORT int test_module_procwait(ITesting *t);
 DLL_EXPORT int test_module_procclosedpipes(ITesting *t);
 DLL_EXPORT int test_module_procbackground(ITesting *t);
 DLL_EXPORT int test_module_procbothpipes(ITesting *t);
+DLL_EXPORT int test_module_prockillearly(ITesting *t);
 }
 
 static double RunAndMeasureCpu(const std::string &script);
@@ -152,6 +153,20 @@ DLL_EXPORT int test_module_procbothpipes(ITesting *t) {
     TR_ASSERT(t, proc.ExecuteAndWait());
     TR_ASSERT(t, cb.data.size() == 300000);
     TR_ASSERT(t, cb.errorData.size() == 200000);
+    return kTR_Pass;
+}
+
+// Killed before it is started (a run can be aborted that early), there is no pid to use yet
+DLL_EXPORT int test_module_prockillearly(ITesting *t) {
+    CollectStdout cb;
+    Process proc("echo");
+    proc.SetCallback(&cb);
+    proc.AddArgument("hello");
+    proc.Kill();
+
+    TR_ASSERT(t, !proc.ExecuteAndWait());
+    TR_ASSERT(t, cb.data.empty());
+    TR_ASSERT(t, proc.GetExitStatus() == ProcessExitStatus::kAbnormal);
     return kTR_Pass;
 }
 

@@ -262,3 +262,11 @@ real: #1, #2, #3.
   exit: the parent closes its write end so it sees the pipe being closed, then blocks in `waitpid`. Falls back to a 10 ms
   interval if a background process keeps the pipe open. The pipes are `CLOEXEC`. Windows waits on the process handle
   between reads (compiled in CI only, not executed). Still open: a timeout kills the module but not what it has started.
+
+### Fork mode - programs started by a test survived a kill (audit 2026-12-22, robustness)
+
+- ✅ RESOLVED (`fix/kill-process-tree`, 2026-12-29) — each module subprocess leads its own process group and the group is
+  killed on time out, abort and SIGINT/SIGTERM/SIGHUP (`InterruptGuard`). Left alone if the module finishes normally, by
+  decision. Also: `Kill` before the process was started called `kill(0)`, which is our own process group, and it could use a
+  pid which had been reused. A stopped (SIGSTOP) module is no longer taken for a crashed one. Windows uses a job object
+  (compiled in CI only). Not handled: `kill -9` of trun and programs which create their own group (like a nested trun).

@@ -27,6 +27,7 @@ Note: Remove any "Logger" references if you just want to use this...
 #include <sys/stat.h>
 #include <sys/wait.h>
 
+#include <mutex>
 #include <string>
 #include <list>
 
@@ -50,7 +51,9 @@ namespace trun
         // Waits for output (or the pipes being closed), returns the number of bytes read
         int ConsumePipes(ProcessCallbackBase *callback, int timeoutMs);
         bool ArePipesOpen() const;
-        bool IsFinished(bool waitForExit);
+        bool Spawn(const std::string &command, char **param);
+        void WaitForExit() const;
+        bool IsFinished();
 
         bool Kill();
         bool CreatePipe(int *pipe);
@@ -65,7 +68,13 @@ namespace trun
 
         ProcessExitStatus exitStatus = ProcessExitStatus::kUnknown;
 
-        pid_t pid = {};
+        bool killIncludesChildren = false;
+
+        // Protects the ones below, 'Kill' is called from another thread. The pid is only valid until the exit
+        // status has been collected, after that the system can use it for something else.
+        std::mutex pidLock;
+        bool isKillRequested = false;
+        pid_t pid = -1;     // -1 when there is no process
         posix_spawn_file_actions_t child_fd_actions = {};
         //char **argv;
     };

@@ -183,6 +183,7 @@ if(UNIX)
     trun_add_fixture(trun_fixture_threadsv1 fixture_threadsv1.cpp)
     trun_add_fixture(trun_fixture_hooks fixture_hooks.cpp)
     trun_add_fixture(trun_fixture_moduledeps fixture_moduledeps.cpp)
+    trun_add_fixture(trun_fixture_proctree fixture_proctree.cpp)
     # Two libraries with the same symbols
     trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
     target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)
@@ -207,10 +208,12 @@ set(trunlib_forksrc ${ipcsrcfiles} ${processsrcfiles})
 if(UNIX)
     list(APPEND trunlib_forksrc
             ${CMAKE_SOURCE_DIR}/src/shared/unix/IPCFifoUnix.cpp
+            ${CMAKE_SOURCE_DIR}/src/shared/unix/interrupt_unix.cpp
             ${CMAKE_SOURCE_DIR}/src/shared/unix/process_unix.cpp)
 elseif(WIN32)
     list(APPEND trunlib_forksrc
             ${CMAKE_SOURCE_DIR}/src/shared/win32/IPCPipeWin.cpp
+            ${CMAKE_SOURCE_DIR}/src/shared/win32/interrupt_win32.cpp
             ${CMAKE_SOURCE_DIR}/src/shared/win32/process_win32.cpp)
 endif()
 

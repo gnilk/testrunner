@@ -18,6 +18,7 @@
  \History
  - 2024.05.02, FKling, Implementation
  ---------------------------------------------------------------------------*/
+#include "../shared/interrupt.h"
 #include "testrunner.h"
 #include "../shared/strutil.h"
 #include "moduleexecutors.h"
@@ -143,6 +144,7 @@ namespace {
 static void WaitForResults(const std::vector<RunningModule> &inflight);
 static bool ReceiveResults(RunningModule &running, const IDynLibrary::Ref &library);
 static void FinishModule(RunningModule &running);
+static void KillAll(std::vector<RunningModule> &inflight, const std::string &reason);
 
 bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std::map<std::string, TestModule::Ref> &testModules) {
     pLogger = gnilk::Logger::GetLogger("TestModExeFork");
@@ -182,7 +184,17 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
 
     pLogger->Debug("Running %zu modules, max %u concurrent", pending.size(), maxConcurrency);
 
+    // The modules don't receive Ctrl-C from the terminal (see: SubProcess::Start), we have to stop them
+    InterruptGuard interruptGuard;
+    bool isInterruptHandled = false;
+
     while ((!abortAll && (nextIdx < pending.size())) || !inflight.empty()) {
+        if (interruptGuard.IsInterrupted() && !isInterruptHandled) {
+            isInterruptHandled = true;
+            abortAll = true;
+            fprintf(stderr, "Interrupted, stopping %zu running module(s)\n", inflight.size());
+            KillAll(inflight, "interrupted");
+        }
         // Top up the window with the next pending modules. Once a child has asked to
         // stop the whole run, launch nothing further - the remaining pending modules
         // simply do not run, exactly as sequential stops iterating on kAbortAll.
@@ -249,7 +261,19 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
         }
     }
 
+    // Normally this terminates us
+    interruptGuard.Forward();
     return true;
+}
+
+static void KillAll(std::vector<RunningModule> &inflight, const std::string &reason) {
+    for (auto &running : inflight) {
+        running.proc->Kill();
+        if (!running.timedOut && !running.aborted && !running.hasReported) {
+            ResultSummary::Instance().AddIncompleteModule(running.proc->Name(), reason);
+        }
+        running.aborted = true;
+    }
 }
 
 // Returns as soon as any child has written something. The timeout is short since process exit and

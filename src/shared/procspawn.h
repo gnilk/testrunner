@@ -73,7 +73,11 @@ namespace trun
         void SetCallback(ProcessCallbackInterface *_callback);
         void AddArgument(std::string arg);
         void AddArgument(const char *format, ...);
+        // Let 'Kill' include everything started by the process. Call before 'ExecuteAndWait'.
+        // The process will not receive signals from the terminal, like Ctrl-C.
+        void SetKillIncludesChildren();
         bool ExecuteAndWait();
+        // Can be called from another thread, if the process isn't started yet it never will be.
         bool Kill();
         ProcessExitStatus GetExitStatus();
 	public:
