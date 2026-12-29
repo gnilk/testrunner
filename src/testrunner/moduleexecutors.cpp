@@ -18,6 +18,7 @@
  \History
  - 2024.05.02, FKling, Implementation
  ---------------------------------------------------------------------------*/
+#include "moduletimeout.h"
 #include "../shared/interrupt.h"
 #include "testrunner.h"
 #include "../shared/strutil.h"
@@ -81,7 +82,11 @@ bool TestModuleExecutorSequential::Execute(const IDynLibrary::Ref &library, cons
 
         pLogger->Info("Executing tests for library: %s", testModule->name.c_str());
         TestRunner::SetCurrentTestModule(testModule);
-        auto result = testModule->Execute(library);
+        TestResult::Ref result;
+        {
+            ModuleTimeout::Scope timeoutScope(testModule->name);
+            result = testModule->Execute(library);
+        }
         TestRunner::SetCurrentTestModule(nullptr);
 
         // A module signalling "stop the whole run" (Abort / kTR_FailAll) stops launching any

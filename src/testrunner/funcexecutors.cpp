@@ -20,6 +20,7 @@
 #include "testrunner.h"
 #include "funcexecutors.h"
 #include "responseproxy.h"
+#include "moduletimeout.h"
 #include "testinterface_internal.h"
 #include <filesystem>
 #include <iostream>
@@ -27,6 +28,7 @@
 #include <cpptrace/from_current.hpp>
 #endif
 
+#include <future>
 #include <thread>
 
 
@@ -253,14 +255,17 @@ int TestFuncExecutorThreaded::Execute(TestFunc *testFunc, const CBPrePostHook &c
             .returnValue = -1,
     };
 
-    auto thread = std::thread([this, &threadArg]() {
+    std::promise<void> finished;
+    auto thread = std::thread([this, &threadArg, &finished]() {
 
         TestRunner::SetCurrentTestModule(threadArg.testModule);
         TestRunner::SetCurrentTestRunner(threadArg.testRunner);
 
         threadArg.returnValue = TestFuncExecutorSequential::Execute(threadArg.testFunc, threadArg.cbPreHook, threadArg.cbPostHook);
+        finished.set_value();
     });
 
+    ModuleTimeout::WaitFor(finished.get_future(), testFunc->SymbolName());
     thread.join();
     return threadArg.returnValue;
 }

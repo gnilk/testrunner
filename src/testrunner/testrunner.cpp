@@ -40,6 +40,7 @@
 #include <iostream>
 #include <mutex>
 
+#include "moduletimeout.h"
 #include "../shared/dynlib.h"
 #include "../shared/strutil.h"
 #include "testrunner.h"
@@ -189,7 +190,11 @@ bool TestRunner::ExecuteMain() {
     auto dummy = TestModule::Create("_dummy-main_");
     SetCurrentTestModule(dummy);
     isExecutingGlobalMain = true;
-    TestResult::Ref result = globalMain->Execute(library, {}, {});
+    TestResult::Ref result;
+    {
+        ModuleTimeout::Scope timeoutScope(globalMain->SymbolName());
+        result = globalMain->Execute(library, {}, {});
+    }
     isExecutingGlobalMain = false;
     ReportGlobalResult(globalMain);
     // Execute() returns nullptr when it couldn't run (non-idle state, unresolved symbol,
@@ -225,7 +230,11 @@ bool TestRunner::ExecuteMainExit() {
     auto dummy = TestModule::Create("_dummy-main_");
     SetCurrentTestModule(dummy);
 
-    TestResult::Ref result = globalExit->Execute(library, {}, {});
+    TestResult::Ref result;
+    {
+        ModuleTimeout::Scope timeoutScope(globalExit->SymbolName());
+        result = globalExit->Execute(library, {}, {});
+    }
     ReportGlobalResult(globalExit);
 
     // Execute() may return nullptr (see ExecuteMain) - guard the deref.

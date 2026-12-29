@@ -63,7 +63,9 @@
 #include "../../shared/interrupt.h"
 #include "../../shared/dirscanner.h"
 #include "resultsummary.h"
+#include "moduletimeout.h"
 
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <regex>
@@ -82,6 +84,11 @@ gnilk::ILogger *pLogger = nullptr;
 // -vv --sequential -m exception ./lib/libtrun_utests.so
 
 static bool isLibraryFound = false;
+static Timer runTimer;
+static int savedStdout = -1;
+static void OnModuleTimeout(const std::string &moduleName, const std::string &symbolName);
+static bool ReportResults();
+static bool RestoreStdout();
 static void PrintSummaryIfNeeded();
 static int GetExitCode();
 
@@ -130,7 +137,8 @@ static void Help() {
     printf("  --continue-on-assert\n");
     printf("      Continue test execution on assert errors (default: off)\n");
     printf("  --module-timeout <sec>\n");
-    printf("      Set timeout (in seconds) for forked execution, 0 - infinity (default: 30)\n");
+    printf("      Set timeout (in seconds) for a module, 0 - infinity (default: 30)\n");
+    printf("      With --sequential there is no default and the run ends at the time out\n");
     printf("  --max-concurrency <n>\n");
     printf("      Max module subprocesses running at once (0 = auto, ~CPU cores)\n");
     printf("  --allow-thread-exit\n");
@@ -311,9 +319,8 @@ int main(int argc, const char **argv) {
 	pLogger->Info("Windows x86 (32 bit) build");
 #endif
     // Suppressing messages? - kill stdout but save it for later...
-    int saveStdout = -1;
     if (Config::Instance().suppressProgressMsg) {
-        saveStdout = dup(STDOUT_FILENO);
+        savedStdout = dup(STDOUT_FILENO);
         // Note: We don't really care about the result here, at least not for now
 #ifdef WIN32
         freopen("nul", "w+", stdout);
@@ -328,9 +335,10 @@ int main(int argc, const char **argv) {
     ResolveCWD();
     pLogger->Info("Working directory: %s\n", workingDirectory.c_str());
 
-    Timer timer;
-
-    timer.Reset();
+    runTimer.Reset();
+    if (Config::Instance().isModuleTimeoutGiven) {
+        ModuleTimeout::Enable(Config::Instance().moduleExecTimeoutSec, OnModuleTimeout);
+    }
     ScanLibraries(Config::Instance().inputs);
 
     if (Config::Instance().listTests) {
@@ -349,29 +357,50 @@ int main(int argc, const char **argv) {
         printf("<-- End Global\n");
     }
 
-    // Restore stdout - in order for reporting to work...
-    if (Config::Instance().suppressProgressMsg) {
-        // On macOS/Linux we need to flush what-ever is in the cache before we restore/duplicate the stdout
-        // otherwise we might have the console data written once a proper file-desc is attached to stdout
-        fflush(stdout);
-        if (dup2(saveStdout, STDOUT_FILENO) < 0) {
-            fprintf(stderr, "Unable to restore stdout: %d\n", errno);
-            librariesToTest.clear();
-            return ResultSummary::EXIT_CODE_UNRELIABLE;
-        }
-    }
-
-    // Try to flush the logger...
-    gnilk::Logger::Consume();
-    ResultSummary::Instance().durationSec = timer.Sample();
-
-    PrintSummaryIfNeeded();
+    const bool isReported = ReportResults();
 
     // Need to clear this in order to invoke DTOR on scanner as an instance is kept from 'scanlibraries'
     // Would not have been required if the App would have been contained in a class...  anyway...
     librariesToTest.clear();
 
-    return GetExitCode();
+    return isReported ? GetExitCode() : ResultSummary::EXIT_CODE_UNRELIABLE;
+}
+
+// A test function executed by this process is stuck. Its thread can't be stopped so there is no way to continue: report
+// what we have and leave, without any clean up as the thread is still using everything.
+static void OnModuleTimeout(const std::string &moduleName, const std::string &symbolName) {
+    fprintf(stderr, "'%s' timed out after %d sec, '%s' is still running - the remaining tests are not executed\n",
+            moduleName.c_str(), Config::Instance().moduleExecTimeoutSec, symbolName.c_str());
+    ResultSummary::Instance().AddIncompleteModule(moduleName, "timed out");
+    ReportResults();
+    fflush(stdout);
+    std::_Exit(ResultSummary::EXIT_CODE_UNRELIABLE);
+}
+
+static bool ReportResults() {
+    if (!RestoreStdout()) {
+        return false;
+    }
+    // Try to flush the logger...
+    gnilk::Logger::Consume();
+    ResultSummary::Instance().durationSec = runTimer.Sample();
+    PrintSummaryIfNeeded();
+    return true;
+}
+
+// In order for reporting to work...
+static bool RestoreStdout() {
+    if (!Config::Instance().suppressProgressMsg) {
+        return true;
+    }
+    // On macOS/Linux we need to flush what-ever is in the cache before we restore/duplicate the stdout
+    // otherwise we might have the console data written once a proper file-desc is attached to stdout
+    fflush(stdout);
+    if (dup2(savedStdout, STDOUT_FILENO) < 0) {
+        fprintf(stderr, "Unable to restore stdout: %d\n", errno);
+        return false;
+    }
+    return true;
 }
 
 static void PrintSummaryIfNeeded() {

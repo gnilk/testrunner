@@ -54,6 +54,11 @@ DLL_EXPORT int test_forkresults_caseorder(ITesting *t);
 DLL_EXPORT int test_forkresults_failures(ITesting *t);
 DLL_EXPORT int test_forkresults_multipleasserts(ITesting *t);
 DLL_EXPORT int test_forkresults_v1library(ITesting *t);
+// A module of its own, these take some time and 'forkresults' has a time out as well
+DLL_EXPORT int test_moduletimeout_sequential(ITesting *t);
+DLL_EXPORT int test_moduletimeout_module(ITesting *t);
+DLL_EXPORT int test_moduletimeout_globals(ITesting *t);
+DLL_EXPORT int test_moduletimeout_silent(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -62,6 +67,7 @@ static std::string RunCaseDepsFixture(const std::string &result, const std::stri
 static std::string RunFlagsFixture(const std::string &options);
 static std::string RunTrun(const std::string &environment, const std::string &arguments);
 static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning);
+static std::string RunTimeoutFixture(const std::string &hang, const std::string &options);
 static std::string RunScript(const std::string &script);
 static std::string FixturePath(const std::string &name);
 static std::string LibraryPath(const std::string &path);
@@ -527,6 +533,54 @@ DLL_EXPORT int test_forkresults_v1library(ITesting *t) {
     return kTR_Pass;
 }
 
+// A test case can't be stopped without a subprocess, so the run ends there. Executed: main, first, hang and hang_a
+DLL_EXPORT int test_moduletimeout_sequential(ITesting *t) {
+    auto output = RunTimeoutFixture("", "--sequential --module-timeout 1 -m first,hang,zlast");
+    TR_ASSERT(t, HasCounts(output, 4, 0));
+    TR_ASSERT(t, HasExitCode(output, 2));
+    TR_ASSERT(t, Contains(output, "Modules incomplete: 1\n"));
+    TR_ASSERT(t, Contains(output, "hang [timed out]\n"));
+    TR_ASSERT(t, Contains(output, "test_hang_b' is still running"));
+    TR_ASSERT(t, !Contains(output, "test_hang_c"));
+    TR_ASSERT(t, !Contains(output, "test_zlast"));
+    return kTR_Pass;
+}
+
+// The time out is for the module and starts over with the next one
+DLL_EXPORT int test_moduletimeout_module(ITesting *t) {
+    auto output = RunTimeoutFixture("", "--sequential --module-timeout 1 -m slow");
+    TR_ASSERT(t, HasExitCode(output, 2));
+    TR_ASSERT(t, Contains(output, "slow [timed out]\n"));
+
+    output = RunTimeoutFixture("", "--sequential --module-timeout 1 -t a -m slow,slower");
+    TR_ASSERT(t, HasExitCode(output, 0));
+    // No time out
+    output = RunTimeoutFixture("", "--sequential --module-timeout 0 -m slow");
+    TR_ASSERT(t, HasExitCode(output, 0));
+    return kTR_Pass;
+}
+
+// These are always executed by trun itself, in fork mode as well
+DLL_EXPORT int test_moduletimeout_globals(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        for (const std::string global : {"main", "exit"}) {
+            auto output = RunTimeoutFixture(global, options + " --module-timeout 1 -m zlast");
+            TR_ASSERT(t, HasExitCode(output, 2));
+            TR_ASSERT(t, Contains(output, "test_" + global + " [timed out]\n"));
+        }
+    }
+    return kTR_Pass;
+}
+
+// The report must be printed even if the output of the tests is suppressed
+DLL_EXPORT int test_moduletimeout_silent(ITesting *t) {
+    auto output = RunTimeoutFixture("", "-s --sequential --module-timeout 1 -m hang");
+    TR_ASSERT(t, HasExitCode(output, 2));
+    TR_ASSERT(t, Contains(output, "hang [timed out]\n"));
+    TR_ASSERT(t, !Contains(output, "=== RUN"));
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -575,6 +629,11 @@ static std::string RunProcTreeFixture(const std::string &arguments, const std::s
         "program=$(cat \"$dir/pid\"); sleep 0.2\n"
         "if kill -0 $program 2>/dev/null; then echo PROGRAM=running; kill $program; else echo PROGRAM=gone; fi\n"
         "rm -rf \"$dir\"\n");
+}
+
+// hang; the global function to get stuck in. Not using RunTrun, that has a module timeout of its own.
+static std::string RunTimeoutFixture(const std::string &hang, const std::string &options) {
+    return RunScript("FIXTURE_HANG=" + hang + " ./trun " + options + " " + FixturePath("timeout") + " 2>&1; echo EXIT=$?");
 }
 
 static std::string RunScript(const std::string &script) {

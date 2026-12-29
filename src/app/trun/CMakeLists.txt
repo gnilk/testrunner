@@ -7,6 +7,7 @@
 ## all files but the main application file
 list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/asserterror.cpp)
 list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/config.cpp)
+list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/moduletimeout.cpp ${CMAKE_SOURCE_DIR}/src/testrunner/moduletimeout.h)
 list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/funcexecutors.cpp ${CMAKE_SOURCE_DIR}/src/testrunner/funcexecutors.h)
 #list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/glob.cpp ${CMAKE_SOURCE_DIR}/src/testrunner/glob.h)
 list(APPEND srcfiles ${CMAKE_SOURCE_DIR}/src/testrunner/IPCMessages.cpp ${CMAKE_SOURCE_DIR}/src/testrunner/IPCMessages.h)
@@ -181,6 +182,7 @@ if(UNIX)
     trun_add_fixture(trun_fixture_moduledeps fixture_moduledeps.cpp)
     trun_add_fixture(trun_fixture_proctree fixture_proctree.cpp)
     trun_add_fixture(trun_fixture_order fixture_order.cpp)
+    trun_add_fixture(trun_fixture_timeout fixture_timeout.cpp)
     trun_add_fixture(trun_fixture_failures fixture_failures.cpp)
     target_sources(trun_fixture_failures PRIVATE ${CMAKE_SOURCE_DIR}/src/testrunner/tests/fixtures/fixture_rust.cpp)
     # Two libraries with the same symbols

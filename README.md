@@ -623,7 +623,8 @@ Options:
   --continue-on-assert
       Continue test execution on assert errors (default: off)
   --module-timeout <sec>
-      Set timeout (in seconds) for forked execution, 0 - infinity (default: 30)
+      Set timeout (in seconds) for a module, 0 - infinity (default: 30)
+      With --sequential there is no default and the run ends at the time out
   --max-concurrency <n>
       Max module subprocesses running at once (0 = auto, ~CPU cores)
   --allow-thread-exit
@@ -914,6 +915,9 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds
 - `Fatal`/`Abort` in a pre/post hook only failed the test case, they now stop the module/execution
 - `ModuleDepends` outside of `test_main` was silently ignored, it is now a failure
+- `--module-timeout` is supported with `--sequential`, but only if given - otherwise it would end your debug session. A stuck test
+  can't be stopped without a subprocess, so `trun` prints the results so far and exits with code 2. The same goes for
+  `test_main` and `test_exit` in both modes
 - Waiting for a module in fork mode used a lot of CPU time, about a quarter of a core per running module
 - Programs started by a test are stopped as well when a module times out or the run is aborted or interrupted. They are left
   alone if the module finishes normally

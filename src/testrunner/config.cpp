@@ -189,6 +189,7 @@ Config::FromArgRes Config::FromArguments(int argc, const char **argv) {
     if (argParser.IsPresent("", "--allow-thread-exit")) {
         Config::Instance().testExecutionType = trun::TestExecutiontype::kThreadedWithExit;
     }
+    Config::Instance().isModuleTimeoutGiven = argParser.IsPresent("", "--module-timeout");
     if (!ParseNumber(argParser, Config::Instance().moduleExecTimeoutSec, "--module-timeout") ||
         !ParseNumber(argParser, Config::Instance().moduleExecConcurrency, "--max-concurrency")) {
         return FromArgRes::kError;

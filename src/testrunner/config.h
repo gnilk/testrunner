@@ -85,6 +85,9 @@ namespace trun {
         ModuleExecutionType moduleExecuteType = ModuleExecutionType::kParallel;
         std::string ipcName = {};
         uint16_t moduleExecTimeoutSec = 30;
+        // The default is for subprocesses only. Anything executed in this process has a time out just if asked for,
+        // it would otherwise end a debug session.
+        bool isModuleTimeoutGiven = false;
         // Max module subprocesses in flight at once (0 = auto, ~CPU cores).
         // Bounds oversubscription so the per-module timeout works as intended.
         uint16_t moduleExecConcurrency = 0;

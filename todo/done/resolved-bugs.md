@@ -284,3 +284,10 @@ real: #1, #2, #3.
   `forkresults_failures`. `ifv2_assert` was a duplicate of `assert_single`, removed. `ifv1` was V1 code in a V2 library, now executed from `libtrv1_utest`. `tfunc_exec` required a
   non-threaded mode which doesn't exist any longer, repaired. CI runs the whole suite. `abortall` and
   `exception` followed (`feature/suite-without-filter`), no filter is needed. Found on the way: `Fatal`/`Abort` in a test case was reported as `(post-hook)`.
+
+### No timeout in `--sequential` (audit 2026-12-22)
+
+- ✅ RESOLVED (`feature/sequential-timeout`, 2026-12-29) — only if `--module-timeout` is given, by decision. An earlier version
+  used `TerminateThread`, which caused all sorts of problems. Now the main thread stops waiting, prints the results so far
+  and leaves with exit code 2 (`ModuleTimeout`). Also for `test_main`/`test_exit`, which could block a fork run as well.
+  Programs started by the stuck test are not stopped, that needs a subprocess.
