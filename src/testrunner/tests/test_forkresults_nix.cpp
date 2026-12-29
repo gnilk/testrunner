@@ -4,6 +4,7 @@
 // Like the 'module' tests this must be executed from the build directory.
 //
 #include <string>
+#include <vector>
 
 #include "ext_testinterface/testinterface.h"
 #include "../../shared/procspawn.h"
@@ -20,10 +21,14 @@ DLL_EXPORT int test_forkresults_globalexit(ITesting *t);
 DLL_EXPORT int test_forkresults_childmain(ITesting *t);
 DLL_EXPORT int test_forkresults_dependency(ITesting *t);
 DLL_EXPORT int test_forkresults_libraryname(ITesting *t);
+DLL_EXPORT int test_forkresults_casedeps(ITesting *t);
+DLL_EXPORT int test_forkresults_casedepsfilter(ITesting *t);
+DLL_EXPORT int test_forkresults_casedepsstop(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
 static std::string RunDedupFixtures(const std::string &failAt, const std::string &options, const std::string &libraries);
+static std::string RunCaseDepsFixture(const std::string &result, const std::string &options);
 static std::string RunTrun(const std::string &environment, const std::string &arguments);
 static std::string FixturePath(const std::string &name);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
@@ -115,6 +120,46 @@ DLL_EXPORT int test_forkresults_libraryname(ITesting *t) {
     return kTR_Pass;
 }
 
+//
+// Case dependencies; a -> y -> z and b, plus module main, exit and one case in a later module.
+// One module at a time, otherwise it is random if the later module has started before a stop.
+//
+static const std::vector<std::string> MODULE_EXECUTION_OPTIONS = {"--sequential", "--max-concurrency 1"};
+
+// Dependencies are executed first and are reported like any other case
+DLL_EXPORT int test_forkresults_casedeps(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunCaseDepsFixture("pass", options);
+        TR_ASSERT(t, HasCounts(output, 7, 0));
+        TR_ASSERT(t, output.find("test_dep_z") < output.find("test_dep_y"));
+        TR_ASSERT(t, output.find("test_dep_y") < output.find("test_dep_a"));
+
+        // An ordinary failure doesn't stop the cases depending on it
+        TR_ASSERT(t, HasCounts(RunCaseDepsFixture("fail", options), 7, 1));
+    }
+    return kTR_Pass;
+}
+
+// Dependencies are executed even if the filter doesn't include them - and must be reported then too
+DLL_EXPORT int test_forkresults_casedepsfilter(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        TR_ASSERT(t, HasCounts(RunCaseDepsFixture("fail", options + " -m dep -t a"), 5, 1));
+        TR_ASSERT(t, HasCounts(RunCaseDepsFixture("fail", options + " -m dep -t b"), 3, 0));
+    }
+    return kTR_Pass;
+}
+
+// A dependency can stop the module or the whole run, just like any other case
+DLL_EXPORT int test_forkresults_casedepsstop(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        // main, z and exit + the later module
+        TR_ASSERT(t, HasCounts(RunCaseDepsFixture("failmodule", options), 4, 1));
+        // main, z and exit
+        TR_ASSERT(t, HasCounts(RunCaseDepsFixture("failall", options), 3, 1));
+    }
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -134,6 +179,10 @@ static std::string RunDedupFixtures(const std::string &failAt, const std::string
         arguments += " " + FixturePath(std::string("dedup") + library);
     }
     return RunTrun("FIXTURE_FAIL=" + failAt + " FIXTURE_MARKER=$dir/marker", arguments);
+}
+
+static std::string RunCaseDepsFixture(const std::string &result, const std::string &options) {
+    return RunTrun("FIXTURE_RESULT=" + result, options + " " + FixturePath("casedeps"));
 }
 
 // Through the shell as Process does not expose the exit code. The module timeout is well below

@@ -22,9 +22,9 @@ dedicated doc if a cluster grows around any of them.
 
 ### Semantics / platform (deferred)
 
-- **Test-case dependency results are computed but never `AddResult`'d** (`ExecuteDependencies`). Left
-  alone as a dependency-accounting *semantics* decision entangled with the `depends` tests, not a
-  mechanical cleanup.
+- **`kTR_FailAll` from a module executed as a dependency doesn't stop a `--sequential` run.**
+  `TestModule::ExecuteDependencies` ignores the result of the dependency. The failure is reported, but the
+  dependent and all later modules still run; in fork mode no further modules are started.
 - **Windows no-exceptions `TerminateThread(GetCurrentThread(), 0)` unwinding gap**
   (`responseproxy.cpp`, non-default build). Forced thread termination without stack unwinding; only
   the `TRUN_HAVE_EXCEPTIONS` build (the default) unwinds cleanly via the thrown `TestAbortException`.

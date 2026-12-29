@@ -394,6 +394,7 @@ int test_module_decoding(ITesting *t) {
 }
 ```
 During execution the test-runner will ensure that the encoding test is being executed before the decoding test.
+Dependencies are reported like any other test case, also if they are not included by the `-t` filter.
 
 ## Module Dependencies
 Similar to case-dependencies, you can control/override module execution order by letting them depend on each other.

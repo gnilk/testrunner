@@ -198,7 +198,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 132 tests and fail 13 (fork == sequential; the 13 are intentional self-fails).
+It will execute 139 tests and fail 13 (fork == sequential; the 13 are intentional self-fails).
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
 reporting-hardening branch `fix/reporting-hardening` added 6 regression tests â€”
 `jsonreport_escapestring`, `report_longline`, `report_popindent`, `config_emptyfilter`,
@@ -206,4 +206,6 @@ reporting-hardening branch `fix/reporting-hardening` added 6 regression tests â€
 branch `fix/ipc-per-child-channel` added 8: the `forkresults` module, which runs a nested `trun` on
 `fixtures/libtrun_fixture_forkresults`, plus `ipcframe_partial`, `ipcfifo_separate` and
 `ipcfifo_noowner`. `fix/result-dedup-per-library` added 8: 6 in `forkresults`, using
-`libtrun_fixture_dedup1/2`, and 2 in `resultsummary`.)
+`libtrun_fixture_dedup1/2`, and 2 in `resultsummary`. `fix/case-dependency-results` added 3 in
+`forkresults` (`libtrun_fixture_casedeps`), and 4 existing cases which were executed as dependencies
+are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `depends_writeDb`.)

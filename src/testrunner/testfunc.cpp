@@ -112,7 +112,6 @@ TestResult::Ref TestFunc::Execute(IDynLibrary::Ref dynlib, const CBPrePostHook &
     }
 
     ChangeState(kState::Executing);
-    ExecuteDependencies(dynlib, cbPreHook, cbPostHook);
 
     printf("=== RUN  \t%s\n",symbolName.c_str());
 
@@ -210,15 +209,6 @@ void TestFunc::PrintTestResult() {
     printf("\n");
 }
 
-
-void TestFunc::ExecuteDependencies(IDynLibrary::Ref dynlib, const CBPrePostHook &cbPreHook, const CBPrePostHook &cbPostHook) {
-    for (auto &func : dependencies) {
-        if (!func->IsIdle()) {
-            continue;
-        }
-        func->Execute(dynlib, cbPreHook, cbPostHook);
-    }
-}
 
 void TestFunc::AddDependency(TestFunc::Ref depCase) {
     pLogger->Debug("Add '%s' as dependency for '%s' (%s)", depCase->symbolName.c_str(), caseName.c_str(), symbolName.c_str());

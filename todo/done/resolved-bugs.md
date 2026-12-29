@@ -189,3 +189,12 @@ real: #1, #2, #3.
   - `test_main` / `test_exit` failing only in a module subprocess was never reported. The child now
     reports a failed global and the parent folds it into its own result (counted once per library).
   `-R jsonext` also has the `Library` field in fork mode now.
+
+### Results - case dependencies never recorded (audit 2026-12-22, finding 3)
+
+- ✅ RESOLVED (`fix/case-dependency-results`, 2026-12-29) — A case executed because another one depends on it
+  (`CaseDepends`, when it sorts after the dependent) printed its result but was never reported; also moved
+  here from `open-bugs.md`. `TestModule::DoExecute` now orders the dependencies itself and executes them
+  like any other case, `TestFunc::ExecuteDependencies` is gone. Semantics are those of a dependency which
+  happened to sort first: it is counted (also when the filter excludes it), an ordinary failure doesn't
+  stop the dependent case, `kTR_FailModule` / `kTR_FailAll` do stop the module / run.

@@ -64,6 +64,7 @@ namespace trun {
         void SetLibrary(IDynLibrary::Ref dynLibrary) { library = dynLibrary; }
         const IDynLibrary::Ref Library() const { return library; }
 
+        // The module executes the dependencies (TestModule::DoExecute), the function only knows them
         void AddDependency(TestFunc::Ref depCase);
         const std::vector<TestFunc::Ref> &Dependencies() const { return dependencies; }
 
@@ -87,7 +88,6 @@ namespace trun {
     protected:
         void CreateTestResult(TestResponseProxy &proxy);
         void PrintTestResult();
-        void ExecuteDependencies(IDynLibrary::Ref dynlib, const CBPrePostHook &cbPreHook, const CBPrePostHook &cbPostHook);
 
         void ChangeState(kState newState) {
             state = newState;

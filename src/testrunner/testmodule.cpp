@@ -20,6 +20,7 @@
 #include <string>
 #include <memory>
 #include <algorithm>
+#include <set>
 
 #include "platform.h"
 
@@ -79,6 +80,8 @@ TestResult::Ref TestModule::Execute(const IDynLibrary::Ref &dynlib) {
 }
 
 
+static void AddInExecutionOrder(std::vector<TestFunc::Ref> &outOrder, std::set<const TestFunc *> &visited, const TestFunc::Ref &func);
+
 // Internal - make state handling easier..
 TestResult::Ref TestModule::DoExecute(const IDynLibrary::Ref &dynlib) {
     auto mainResult = ExecuteMain(dynlib);
@@ -98,9 +101,18 @@ TestResult::Ref TestModule::DoExecute(const IDynLibrary::Ref &dynlib) {
         if (!caseMatch(func->CaseName(), Config::Instance().testcases)) {
             continue;
         }
-        auto result = DoExecuteTestCase(dynlib, func);
-        if (result != nullptr) {
-            ResultSummary::Instance().AddResult(func);
+        // The dependencies come first; they are not subject to the filter but otherwise treated like
+        // any other case. Resolved here (not up front) as a case can declare dependencies as well.
+        std::vector<TestFunc::Ref> toExecute;
+        std::set<const TestFunc *> visited;
+        AddInExecutionOrder(toExecute, visited, func);
+
+        for (auto &next : toExecute) {
+            auto result = DoExecuteTestCase(dynlib, next);
+            if (result == nullptr) {
+                continue;
+            }
+            ResultSummary::Instance().AddResult(next);
             if (result->CheckIfContinue() != TestResult::kRunResultAction::kContinue) {
                 // main ran OK, so a case that says "stop" still needs the module exit to clean up.
                 ExecuteExit(dynlib);
@@ -111,6 +123,18 @@ TestResult::Ref TestModule::DoExecute(const IDynLibrary::Ref &dynlib) {
 
     auto exitResult = ExecuteExit(dynlib);
     return exitResult;
+}
+
+// Adds the function after everything it depends on, leaving out what has been executed already.
+// 'visited' protects against circular dependencies.
+static void AddInExecutionOrder(std::vector<TestFunc::Ref> &outOrder, std::set<const TestFunc *> &visited, const TestFunc::Ref &func) {
+    if (!func->IsIdle() || !visited.insert(func.get()).second) {
+        return;
+    }
+    for (auto &dependency : func->Dependencies()) {
+        AddInExecutionOrder(outOrder, visited, dependency);
+    }
+    outOrder.push_back(func);
 }
 
 // Execute a single test case
