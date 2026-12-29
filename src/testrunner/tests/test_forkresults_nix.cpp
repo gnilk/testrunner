@@ -34,6 +34,7 @@ DLL_EXPORT int test_forkresults_dashfilter(ITesting *t);
 DLL_EXPORT int test_forkresults_exitcode(ITesting *t);
 DLL_EXPORT int test_forkresults_exitcodenotests(ITesting *t);
 DLL_EXPORT int test_forkresults_exitcodelist(ITesting *t);
+DLL_EXPORT int test_forkresults_exceptions(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -275,6 +276,19 @@ DLL_EXPORT int test_forkresults_exitcodelist(ITesting *t) {
     TR_ASSERT(t, HasExitCode(RunFixture("-lx"), 0));
     TR_ASSERT(t, HasExitCode(RunFixture("--help"), 0));
     TR_ASSERT(t, HasExitCode(RunFixture("--version"), 0));
+    return kTR_Pass;
+}
+
+// An exception leaving a test case fails that case, the runner must survive it
+DLL_EXPORT int test_forkresults_exceptions(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        auto output = RunTrun("", options + " " + FixturePath("exceptions"));
+        TR_ASSERT(t, HasCounts(output, 5, 3));
+        TR_ASSERT(t, HasExitCode(output, 1));
+        TR_ASSERT(t, Contains(output, "MESSAGE: std"));
+        TR_ASSERT(t, Contains(output, "MESSAGE: nested"));
+        TR_ASSERT(t, Contains(output, "unknown exception"));
+    }
     return kTR_Pass;
 }
 

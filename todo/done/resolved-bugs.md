@@ -220,3 +220,10 @@ real: #1, #2, #3.
   of failed tests as only 8 bits reach the caller. This replaces the earlier decision to exit 0 for failed tests, made
   for CI jobs reading the JSON report; those must accept exit code 1. Bad option values which are not detected yet
   (finding 10) still don't affect the exit code.
+
+### Exceptions - runner crashed when a test case threw (audit 2026-12-22, finding 6)
+
+- ✅ RESOLVED (`fix/exception-crash`, 2026-12-29) — `UnwindException` stops at the first `trun::` frame. Without
+  symbols there is none, so it indexed one past the last frame and `std::out_of_range` left the exception handler.
+  Now the exception is reported without a location in that case. Still open: cpptrace resolves no symbols at all on
+  macOS (seen with a Debug build), so the location and function names are missing there.

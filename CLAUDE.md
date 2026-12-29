@@ -192,13 +192,13 @@ The `trun` can run it's own unit-tests. However, be aware that some tests may br
 perhaps only be executed when exactly those scenarios are tested.
 I would suggest avoiding the following modules.
 * abortall, various execution abort tests
-* exception, various exception stressing tests
+* exception, throws on purpose (one intentional fail); doesn't break the execution any longer
 
 When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 154 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 155 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -213,4 +213,5 @@ branch `fix/ipc-per-child-channel` added 8: the `forkresults` module, which runs
 are now counted too: `cdepends_circ2`, `depends_func2`, `depends_func3` and `depends_writeDb`.
 `fix/forward-flags-to-subprocess` added 8: 6 in `forkresults` (`libtrun_fixture_flags`) and 2 in `config`.
 `fix/filter-value-as-flags` added 4: 3 in `config` and `forkresults_dashfilter`.
-`feature/exit-codes` added 3 in `forkresults`.)
+`feature/exit-codes` added 3 in `forkresults`.
+`fix/exception-crash` added `forkresults_exceptions`; with the `exception` module included it is 157/14.)

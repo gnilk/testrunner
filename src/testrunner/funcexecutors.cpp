@@ -94,7 +94,10 @@ namespace cpptrace {
 }
 
 static std::string UnwindException(const char *exceptionString, const cpptrace::stacktrace &exception_stacktrace) {
-    int idxTargetFrame = 0;
+    // The frame of the test case, the last one before the 'testrunner' itself
+    const cpptrace::stacktrace_frame *testCaseFrame = nullptr;
+    bool isRunnerFound = false;
+    int idxFrame = 0;
     for(const auto& frame : exception_stacktrace.frames) {
 
         // NOTE: we could do more here - for instance, we can insert a 'cut-line' in case the user wants an extended stack frame
@@ -102,25 +105,28 @@ static std::string UnwindException(const char *exceptionString, const cpptrace::
 
         // check if we have unwind to the 'testrunner' in that case we are outside the scope of the user, thus we stop
         if (frame.symbol.find("trun::") != std::string::npos) {
-            idxTargetFrame -= 1;
+            isRunnerFound = true;
             break;
         }
-        cpptrace::print_frame(std::cout, true, 2, idxTargetFrame, frame);
+        cpptrace::print_frame(std::cout, true, 2, idxFrame, frame);
         std::cout << "\n";
-        idxTargetFrame++;
+        testCaseFrame = &frame;
+        idxFrame++;
     }
 
-    if (idxTargetFrame < 0) {
+    // Without symbols (no debug info, or not readable by cpptrace) the runner is never found and there is no
+    // telling which frame is the test case.
+    if (!isRunnerFound || (testCaseFrame == nullptr)) {
+        printf("*** EXCEPTION ERROR: '%s'\n", exceptionString);
         return exceptionString;
     }
 
-    auto &frame = exception_stacktrace.frames.at(idxTargetFrame);
-    if (!frame.line.has_value()) {
+    if (!testCaseFrame->line.has_value()) {
         printf("*** EXCEPTION ERROR: %s\t'%s'\n",
-               frame.filename.c_str(), exceptionString);
+               testCaseFrame->filename.c_str(), exceptionString);
     } else {
         printf("*** EXCEPTION ERROR: %s:%d\t'%s'\n",
-               frame.filename.c_str(), frame.line.value(), exceptionString);
+               testCaseFrame->filename.c_str(), testCaseFrame->line.value(), exceptionString);
     }
 
     return exceptionString;

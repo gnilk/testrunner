@@ -178,6 +178,7 @@ if(UNIX)
     trun_add_fixture(trun_fixture_forkresults fixture_forkresults.cpp)
     trun_add_fixture(trun_fixture_casedeps fixture_casedeps.cpp)
     trun_add_fixture(trun_fixture_flags fixture_flags.cpp)
+    trun_add_fixture(trun_fixture_exceptions fixture_exceptions.cpp)
     # Two libraries with the same symbols
     trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
     target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)

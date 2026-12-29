@@ -884,6 +884,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
   - Test cases executed as a dependency
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
+- An exception leaving a test case crashed the runner if the stack trace had no symbols (seen on macOS)
 ## v4.0.0
 - AI Cleanup release
 - New MCU variant with dedicated zero allocation engine (API compatible with V1/2/3)
