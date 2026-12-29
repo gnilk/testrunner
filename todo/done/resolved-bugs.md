@@ -291,3 +291,8 @@ real: #1, #2, #3.
   used `TerminateThread`, which caused all sorts of problems. Now the main thread stops waiting, prints the results so far
   and leaves with exit code 2 (`ModuleTimeout`). Also for `test_main`/`test_exit`, which could block a fork run as well.
   Programs started by the stuck test are not stopped, that needs a subprocess.
+
+### Random hang in the logger
+
+- ✅ RESOLVED (2026-12-29) — `gnklog` could lose the notification of its sink thread, `Logger::Consume()` then waited forever.
+  About 1 of 264 runs: a random `[timed out]` for a module, or a hang of `trun` itself. Fixed in gnklog `ec71b40`.

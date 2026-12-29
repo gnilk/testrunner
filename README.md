@@ -929,6 +929,7 @@ It is very helpful when you are writing unit-tests and want to see exactly which
   `test_main` and `test_exit` in both modes
 - The JSON reports include the modules which never finished (`IncompleteModules`). This was printed as text after the JSON, so it
   couldn't be parsed, and was missing in the file when using `-O`
+- `trun` could hang at random, the logger (`gnklog`) missed a message and waited for it forever
 - Waiting for a module in fork mode used a lot of CPU time, about a quarter of a core per running module
 - Programs started by a test are stopped as well when a module times out or the run is aborted or interrupted. They are left
   alone if the module finishes normally

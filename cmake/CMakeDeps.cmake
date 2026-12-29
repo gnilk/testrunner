@@ -48,7 +48,7 @@ set(LOG_HAVE_FMT ON)
 set(LOG_FMT_DIR ${FMT_HOME})
 
 set(GNKLOG_GIT_REPOSITORY "https://github.com/gnilk/gnklog")
-set(GNKLOG_GIT_TAG "216d08b8a001e9a8d536f2a458a8cd1d5076a7a6")
+set(GNKLOG_GIT_TAG "ec71b40bcaf36c3522203e9a37fa82db5adb9b0f")
 
 FetchContent_Declare(
         gnklog
