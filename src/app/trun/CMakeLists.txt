@@ -120,10 +120,10 @@ target_include_directories(trun PUBLIC ${CMAKE_SOURCE_DIR}/src/shared)
 target_include_directories(trun PUBLIC ${CMAKE_SOURCE_DIR}/ext/gnklog/src)
 target_include_directories(trun PUBLIC ${CPPTRACE_INCLUDE_DIR})
 
-# Keep macOS ASan behavior on trun only
+# ASan on macOS, trun only and never in a release build
 if(APPLE)
-    target_compile_options(trun PUBLIC -fsanitize=address)
-    target_link_options(trun PUBLIC -fsanitize=address)
+    target_compile_options(trun PUBLIC $<$<CONFIG:Debug>:-fsanitize=address>)
+    target_link_options(trun PUBLIC $<$<CONFIG:Debug>:-fsanitize=address>)
 endif()
 
 target_link_libraries(trun PUBLIC ${platformlibs} ${extlibs} cpptrace::cpptrace)
