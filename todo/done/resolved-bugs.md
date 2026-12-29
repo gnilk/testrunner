@@ -270,3 +270,10 @@ real: #1, #2, #3.
   decision. Also: `Kill` before the process was started called `kill(0)`, which is our own process group, and it could use a
   pid which had been reused. A stopped (SIGSTOP) module is no longer taken for a crashed one. Windows uses a job object
   (compiled in CI only). Not handled: `kill -9` of trun and programs which create their own group (like a nested trun).
+
+### Filters - order of execution lost, exclusions depended on the order (audit 2026-12-22, nit)
+
+- ✅ RESOLVED (`fix/filter-order`, 2026-12-29) — the `-m`/`-t` lists define the order of execution (`-m shared,-`), this was lost
+  in v4.0.0 when the matchers were unified (147202b). `caseSelect` restores it for modules and cases in both modes. Exclusions
+  always win and a list with nothing but exclusions means everything else. The audit is wrong about `-,!case`, that did work;
+  what failed was `foo*,!foobar`.

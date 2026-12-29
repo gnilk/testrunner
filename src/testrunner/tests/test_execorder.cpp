@@ -14,6 +14,7 @@
 extern "C" {
 DLL_EXPORT int test_execorder(ITesting *t);
 DLL_EXPORT int test_execorder_match(ITesting *t);
+DLL_EXPORT int test_execorder_exclude(ITesting *t);
 }
 
 DLL_EXPORT int test_execorder(ITesting *t) {
@@ -35,7 +36,7 @@ DLL_EXPORT int test_execorder_match(ITesting *t) {
     TR_ASSERT(t, !trun::caseMatch("split2", V{"!spl*", "-"}));
     TR_ASSERT(t,  trun::caseMatch("trim",   V{"!spl*", "-"}));
 
-    // First-match-wins: the documented "exclusions first, then '-'" idiom excludes the named
+    // The documented "exclusions first, then '-'" idiom excludes the named
     // ones and includes the rest.
     TR_ASSERT(t, !trun::caseMatch("abortall",  V{"!abortall", "!exception", "-"}));
     TR_ASSERT(t, !trun::caseMatch("exception", V{"!abortall", "!exception", "-"}));
@@ -50,5 +51,22 @@ DLL_EXPORT int test_execorder_match(ITesting *t) {
     TR_ASSERT(t,  trun::caseMatch("strutil", V{"strutil"}));
     TR_ASSERT(t, !trun::caseMatch("timer",   V{"strutil"}));
 
+    return kTR_Pass;
+}
+
+// An exclusion wins regardless of where it is
+DLL_EXPORT int test_execorder_exclude(ITesting *t) {
+    using V = std::vector<std::string>;
+
+    TR_ASSERT(t, !trun::caseMatch("abortall", V{"-", "!abortall"}));
+    TR_ASSERT(t,  trun::caseMatch("strutil",  V{"-", "!abortall"}));
+    TR_ASSERT(t, !trun::caseMatch("foobar",   V{"foo*", "!foobar"}));
+    TR_ASSERT(t,  trun::caseMatch("foo",      V{"foo*", "!foobar"}));
+    TR_ASSERT(t, !trun::caseMatch("strutil",  V{"foo*", "!foobar"}));
+
+    // Nothing but exclusions means everything else
+    TR_ASSERT(t, !trun::caseMatch("foobar",   V{"!foobar"}));
+    TR_ASSERT(t,  trun::caseMatch("strutil",  V{"!foobar"}));
+    TR_ASSERT(t, !trun::caseMatch("strutil",  V{}));
     return kTR_Pass;
 }

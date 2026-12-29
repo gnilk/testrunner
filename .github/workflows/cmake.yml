@@ -59,7 +59,7 @@ jobs:
       # trun exits non-zero if a test fails, so this gates the build. forkresults runs a nested trun on
       # the fixture libraries: results from subprocesses, flags, filters and exit codes in fork and
       # sequential mode.
-      run: ./trun -m 'forkresults,ipc*,config,resultsummary,module' lib/libtrun_utests.so
+      run: ./trun -m 'forkresults,execorder,ipc*,config,resultsummary,module' lib/libtrun_utests.so
 
     - name: Coverage-engine unit tests (tcov_utests - pure logic, no lldb-server)
       working-directory: ${{github.workspace}}/build

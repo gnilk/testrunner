@@ -47,6 +47,8 @@ DLL_EXPORT int test_forkresults_killtimeout(ITesting *t);
 DLL_EXPORT int test_forkresults_killabort(ITesting *t);
 DLL_EXPORT int test_forkresults_killsignal(ITesting *t);
 DLL_EXPORT int test_forkresults_leaverunning(ITesting *t);
+DLL_EXPORT int test_forkresults_moduleorder(ITesting *t);
+DLL_EXPORT int test_forkresults_caseorder(ITesting *t);
 }
 
 static std::string RunFixture(const std::string &options);
@@ -57,6 +59,7 @@ static std::string RunTrun(const std::string &environment, const std::string &ar
 static std::string RunProcTreeFixture(const std::string &arguments, const std::string &whileRunning);
 static std::string RunScript(const std::string &script);
 static std::string FixturePath(const std::string &name);
+static std::string ExecutedTests(const std::string &options);
 static bool HasExitCode(const std::string &output, int exitCode);
 static bool HasCounts(const std::string &output, int nExecuted, int nFailed);
 static bool Contains(const std::string &output, const std::string &text);
@@ -430,6 +433,33 @@ DLL_EXPORT int test_forkresults_leaverunning(ITesting *t) {
     return kTR_Pass;
 }
 
+// The filter decides the order as well, names matching the same entry are sorted
+DLL_EXPORT int test_forkresults_moduleorder(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        const std::string all = options + " -t none -m ";
+        TR_ASSERT(t, ExecutedTests(all + "-") == "moda modb modc ");
+        TR_ASSERT(t, ExecutedTests(all + "modc,-") == "modc moda modb ");
+        TR_ASSERT(t, ExecutedTests(all + "modc,moda") == "modc moda ");
+        TR_ASSERT(t, ExecutedTests(all + "modb,'mod*',-") == "modb moda modc ");
+        TR_ASSERT(t, ExecutedTests(all + "modc,'!moda',-") == "modc modb ");
+        TR_ASSERT(t, ExecutedTests(all + "modc,-,'!moda'") == "modc modb ");
+        TR_ASSERT(t, ExecutedTests(all + "'!modb'") == "moda modc ");
+    }
+    return kTR_Pass;
+}
+
+DLL_EXPORT int test_forkresults_caseorder(ITesting *t) {
+    for (const auto &options : MODULE_EXECUTION_OPTIONS) {
+        const std::string moda = options + " -m moda -t ";
+        TR_ASSERT(t, ExecutedTests(moda + "-") == "moda moda_one moda_three moda_two ");
+        TR_ASSERT(t, ExecutedTests(moda + "two,-") == "moda moda_two moda_one moda_three ");
+        TR_ASSERT(t, ExecutedTests(moda + "two,one") == "moda moda_two moda_one ");
+        TR_ASSERT(t, ExecutedTests(moda + "'t*,!two'") == "moda moda_three ");
+        TR_ASSERT(t, ExecutedTests(moda + "'!two'") == "moda moda_one moda_three ");
+    }
+    return kTR_Pass;
+}
+
 namespace {
     class CollectOutput : public trun::ProcessCallbackBase {
     public:
@@ -498,6 +528,20 @@ static std::string FixturePath(const std::string &name) {
 #else
     return "fixtures/libtrun_fixture_" + name + ".so";
 #endif
+}
+
+// In the order of execution without the 'test_' prefix, like: "moda moda_one "
+static std::string ExecutedTests(const std::string &options) {
+    const std::string marker = "=== RUN  \t";
+    const std::string prefix = "test_";
+    const auto output = RunTrun("", options + " " + FixturePath("order"));
+
+    std::string executed;
+    for (auto pos = output.find(marker); pos != std::string::npos; pos = output.find(marker, pos + 1)) {
+        const auto start = output.find(prefix, pos) + prefix.size();
+        executed += output.substr(start, output.find('\n', start) - start) + " ";
+    }
+    return executed;
 }
 
 static bool HasExitCode(const std::string &output, int exitCode) {

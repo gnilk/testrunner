@@ -16,7 +16,7 @@
 # Usage:
 #   ./run_test_suite.sh [build-dir]      # default build-dir: cmake-build-debug
 #
-# Expected (2026-12): 179 executed / 13 failed - the 13 are intentional self-fail fixtures,
+# Expected (2026-12): 182 executed / 13 failed - the 13 are intentional self-fail fixtures,
 # and fork == sequential. The exit code is therefore 1 (tests failed); 2 is a real problem.
 #
 set -euo pipefail

@@ -96,30 +96,32 @@ namespace trun {
     //
     // The single filter matcher: does 'name' pass the filter 'list' (an -m / -t argument list)?
     //
-    // First-match-wins on the list: the first entry that matches 'name' decides. A bare "-" is a
-    // baseline "include everything" that a *later* "!pattern" can still override, which is why the
-    // idiom is exclusions-first-then-"-" (e.g. "!abortall,!exception,-" = all but those two). A
-    // plain positive list ("a,b*") includes only what matches. Shared by listing and by both
-    // execution paths (module + case, sequential + fork) so -l and the real run never disagree.
+    // An exclusion ("!pattern") always wins, regardless of where it is in the list. Otherwise the name must match
+    // one of the other entries, "-" matches everything. With nothing but exclusions the rest is included. Shared by
+    // listing and by both execution paths (module + case, sequential + fork) so -l and the real run never disagree.
+    //
+    // The list also defines the order of execution, see: caseSelect
     //
     bool caseMatch(const std::string &caseName, const std::vector<std::string> &caseList) {
-        bool execute = false;
+        bool isIncluded = false;
+        bool hasInclusions = false;
         for (const auto &tc : caseList) {
-            if (tc == "-") {
-                execute = true;     // baseline include-all; a later "!" can still exclude
-                continue;
-            }
             if (tc[0] == '!') {
                 if (trun::match(caseName, tc.substr(1))) {
-                    return false;   // first matching exclusion wins
+                    return false;
                 }
-            } else {
-                if (trun::match(caseName, tc)) {
-                    return true;    // first matching inclusion wins
-                }
+                continue;
+            }
+            hasInclusions = true;
+            if (caseMatchEntry(caseName, tc)) {
+                isIncluded = true;
             }
         }
-        return execute;
+        return isIncluded || (!hasInclusions && !caseList.empty());
+    }
+
+    bool caseMatchEntry(const std::string &caseName, const std::string &entry) {
+        return (entry == "-") || trun::match(caseName, entry);
     }
 
 //

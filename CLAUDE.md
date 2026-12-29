@@ -86,6 +86,7 @@ cd cmake-build-debug
    - `TestModuleExecutorSequential` — single-threaded in-process (`--sequential`; also what the embedded `trunlib` engine pins itself to)
    - `TestModuleExecutorFork` — fork/re-exec a sub-process per module (the CLI default, `kParallel`). A thread-per-module executor (`TestModuleExecutorParallel`) used to exist but was removed — it was unreachable once fork became the parallel strategy.
 5. Each module executes: `test_main` (global) → module main → test cases → module exit → `test_exit` (global)
+   The `-m`/`-t` lists select what is executed **and in which order** (`caseSelect` in `strutil.h`)
 6. Results collected into `TestResult`s and printed via the active reporting module
 
 ### Key source directories
@@ -203,7 +204,7 @@ When running the full test-suite (06.07.2026) with the following parameters:
 ```shell
    trun -m !abortall,!exception,- lib/libtrun_utests.dylib
 ```
-It will execute 179 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
+It will execute 182 tests and fail 13 (fork == sequential; the 13 are intentional self-fails), exit code 1.
 Exit codes: 0 - all passed, 1 - tests failed, 2 - the result can't be trusted (`ResultSummary::ExitCode`). A module
 subprocess always exits with 0, the parent takes anything else for a crash on Windows.
 (Was 110/13 after the testrunner-core bug-fix merge 0a7989d, and 102/15 before it. The
@@ -230,4 +231,6 @@ including `exception` it was 164/14.
 172/14.
 `fix/process-spin-wait` added 4 in `module`; including `exception` it was 176/14.
 `fix/kill-process-tree` added 5: 4 in `forkresults` (`libtrun_fixture_proctree`) and `module_prockillearly`;
-including `exception` it is 181/14.)
+including `exception` it was 181/14.
+`fix/filter-order` added 3: `execorder_exclude` and 2 in `forkresults` (`libtrun_fixture_order`); including
+`exception` it is 184/14.)

@@ -288,6 +288,13 @@ The runner executes tests in the following order:
 3. test_exit, always executed last (also disabled via -G)
 
 The order of module functions can be controlled via the `-m` switch. Default is to test all modules (`-m -`) but it is possible to change the order like: `-m shared,-` this will first test the module `shared` before proceeding with all other modules.
+The same goes for the test cases of a module and the `-t` switch. Names matching the same entry are executed in alphabetical order.
+
+In fork mode the modules are started in this order but several are running at the same time. Use `--sequential` (or
+`--max-concurrency 1`) if one must finish before the next.
+
+Exclude with `!`, this wins regardless of where it is in the list: `-m '!slow'` is everything except `slow`, `-t 'read*,!readbig'`
+is every case starting with `read` except `readbig`.
 
 ## Pass/Fail distinction
 Each test case should return `kTR_Pass` if no error occurred. It is possible to discard the return code (`-r`) and the test runner will deduce the result based on interface calls.
@@ -901,6 +908,8 @@ It is very helpful when you are writing unit-tests and want to see exactly which
 - Flags can be combined with an option taking a value, if it is the last one: `-vm mod`
 - `--continue-on-assert`, `--allow-thread-exit`, `-r`, `-g` and `-v` were ignored in fork mode
 - A filter starting with `-` (like: `-t -,!case`) was also parsed as flags
+- The order of the `-m` and `-t` lists is the order of execution again, it was ignored in v4.0.0
+- Exclusions always win: `foo*,!foobar` skips `foobar`. Just an exclusion (`!case`) is everything else, was nothing
 - macOS: `trun` was built with AddressSanitizer also in release builds, now only in debug builds
 - `Fatal`/`Abort` in a pre/post hook only failed the test case, they now stop the module/execution
 - `ModuleDepends` outside of `test_main` was silently ignored, it is now a failure

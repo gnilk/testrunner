@@ -184,6 +184,7 @@ if(UNIX)
     trun_add_fixture(trun_fixture_hooks fixture_hooks.cpp)
     trun_add_fixture(trun_fixture_moduledeps fixture_moduledeps.cpp)
     trun_add_fixture(trun_fixture_proctree fixture_proctree.cpp)
+    trun_add_fixture(trun_fixture_order fixture_order.cpp)
     # Two libraries with the same symbols
     trun_add_fixture(trun_fixture_dedup1 fixture_dedup.cpp)
     target_compile_definitions(trun_fixture_dedup1 PRIVATE FIXTURE_LIBRARY=1)

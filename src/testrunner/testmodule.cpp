@@ -89,16 +89,11 @@ TestResult::Ref TestModule::DoExecute(const IDynLibrary::Ref &dynlib) {
         return mainResult;
     }
 
-    // testFuncs holds only the module's test cases (main/exit are stored separately), already
-    // sorted by case name. Select each with the shared filter matcher - the same caseMatch the
-    // listing and module filtering use - so a case glob like -t 'foo*' runs EVERY match and a
-    // negation like -t '!foo*,-' correctly excludes them all. (The old TestCaseMatch pushed all
-    // matches then asserted matches==1 on a negation, aborting a debug build when >1 matched.)
-    for (auto &func : testFuncs) {
+    // testFuncs holds only the module's test cases (main/exit are stored separately), sorted by case name.
+    // The filter decides which ones to execute and in what order.
+    const auto selected = caseSelect(testFuncs, [](const TestFunc::Ref &func) { return func->CaseName(); }, Config::Instance().testcases);
+    for (auto &func : selected) {
         if (!func->IsIdle()) {
-            continue;
-        }
-        if (!caseMatch(func->CaseName(), Config::Instance().testcases)) {
             continue;
         }
         // The dependencies come first; they are not subject to the filter but otherwise treated like

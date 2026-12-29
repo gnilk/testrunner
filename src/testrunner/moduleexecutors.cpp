@@ -65,28 +65,15 @@ TestModuleExecutorBase &TestModuleExecutorFactory::Create() {
 }
 
 
+static std::vector<TestModule::Ref> SelectModules(const std::map<std::string, TestModule::Ref> &testModules);
+
 bool TestModuleExecutorSequential::Execute(const IDynLibrary::Ref &library, const std::map<std::string, TestModule::Ref> &testModules) {
     bool bRes = true;
     pLogger = gnilk::Logger::GetLogger("TestModExeSeq");
 
-    // Deterministic, name-sorted order - matches the fork executor and the listing. std::map is
-    // already name-sorted; keep an explicit vector so the intent is clear.
-    std::vector<TestModule::Ref> testModulesList;
-    for(auto &[k,v] : testModules) {
-        testModulesList.push_back(v);
-    }
-    std::sort(testModulesList.begin(), testModulesList.end(), [](const TestModule::Ref &a, const TestModule::Ref &b) {
-        return (a->name < b->name);
-    });
-
-    for (auto &testModule : testModulesList) {
-        // Shared filter matcher (ShouldExecute -> caseMatch): the same decision the listing and the
-        // fork executor use, so -l and the run agree and a glob like -m 'ipc*' runs EVERY match
-        // (the old per-arg ModuleMatch stopped at the first). A module filtered out here can still
-        // run if pulled in as a dependency - ExecuteDependencies does not consult the filter.
-        if (!testModule->ShouldExecute()) {
-            continue;
-        }
+    // A module filtered out here can still run if pulled in as a dependency - ExecuteDependencies does
+    // not consult the filter.
+    for (auto &testModule : SelectModules(testModules)) {
         // Already executed (e.g. as a dependency of an earlier module).
         if (!testModule->IsIdle()) {
             continue;
@@ -105,6 +92,16 @@ bool TestModuleExecutorSequential::Execute(const IDynLibrary::Ref &library, cons
     }
 
     return bRes;
+}
+
+// The modules to execute, in the order given by the filter. The same matcher as for the listing.
+static std::vector<TestModule::Ref> SelectModules(const std::map<std::string, TestModule::Ref> &testModules) {
+    // The map is sorted by name
+    std::vector<TestModule::Ref> modules;
+    for (const auto &[name, module] : testModules) {
+        modules.push_back(module);
+    }
+    return caseSelect(modules, [](const TestModule::Ref &module) { return module->name; }, Config::Instance().modules);
 }
 
 
@@ -154,13 +151,8 @@ bool TestModuleExecutorFork::Execute(const IDynLibrary::Ref &library, const std:
     // mirroring the sequential module executor which breaks its loop on kAbortAll.
     bool abortAll = false;
 
-    // Deterministic list of modules to run (std::map iterates name-sorted).
     std::vector<TestModule::Ref> pending;
-    for (auto &[name, module] : testModules) {
-        if (!module->ShouldExecute()) {
-            // Skip, this is not part of the configured filter..
-            continue;
-        }
+    for (auto &module : SelectModules(testModules)) {
         if (!module->IsIdle()) {
             // Already executed (e.g. pulled in as a dependency)
             continue;
